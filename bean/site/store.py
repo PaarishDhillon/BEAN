@@ -1,8 +1,7 @@
-"""Session persistence backends for Bean Online Studio (Supabase REST + local fallback)."""
+"""Session and per-user token usage persistence backends (Supabase REST + local fallback)."""
 
 from __future__ import annotations
 
-import json
 import os
 import tempfile
 import time
@@ -10,12 +9,19 @@ import uuid
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 import httpx
 from pydantic import BaseModel, Field
 
 from bean.models import utc_now_iso
+from bean.site.auth import (
+    TokenQuota,
+    apply_token_delta,
+    clean_env_value,
+    normalize_supabase_origin,
+    roll_quota_day,
+    utc_today_str,
+)
 
 
 class SessionRecord(BaseModel):
@@ -26,6 +32,9 @@ class SessionRecord(BaseModel):
     status: str = "running"
     step_count: int = 0
     handoff_count: int = 0
+    user_id: str = ""
+    user_email: str = ""
+    run_mode: str = "byok"
     state: dict[str, Any] = Field(default_factory=dict)
     step_ctx: dict[str, Any] = Field(default_factory=dict)
     handoff_markdown: str = ""
@@ -40,6 +49,7 @@ class SessionRecord(BaseModel):
             "status": self.status,
             "step_count": self.step_count,
             "handoff_count": self.handoff_count,
+            "run_mode": self.run_mode,
             "file_count": len(self.files),
             "created_at": self.created_at,
             "updated_at": self.updated_at,
@@ -47,7 +57,7 @@ class SessionRecord(BaseModel):
 
 
 class SessionStore(ABC):
-    """Abstract store for online studio runs."""
+    """Abstract store for online studio runs and user token quotas."""
 
     backend_name: str
 
@@ -64,23 +74,54 @@ class SessionStore(ABC):
         """Update an existing SessionRecord."""
 
     @abstractmethod
-    def list_recent(self, limit: int = 20) -> list[dict[str, Any]]:
-        """List recent online session summaries."""
+    def list_recent(self, limit: int = 20, user_id: str | None = None) -> list[dict[str, Any]]:
+        """List recent online session summaries scoped by user_id (or anonymous if None)."""
+
+    @abstractmethod
+    def get_user_usage(
+        self,
+        user_id: str,
+        email: str = "",
+        default_limit: int = 100_000,
+    ) -> TokenQuota:
+        """Fetch (or initialize) a signed-in user's daily/total token quota."""
+
+    @abstractmethod
+    def record_user_tokens(
+        self,
+        user_id: str,
+        email: str,
+        model_key: str,
+        input_tokens: int,
+        output_tokens: int,
+        total_tokens: int,
+        weighted_tokens: int,
+        default_limit: int = 100_000,
+    ) -> TokenQuota:
+        """Increment token counts for a specific model and user."""
 
 
 class LocalFileSessionStore(SessionStore):
-    """JSON file session store used locally when Supabase env vars are not set."""
+    """JSON file session + usage store used locally when Supabase env vars are not set."""
 
     def __init__(self, base_dir: Path | str) -> None:
         self.backend_name = "local"
         self.base_dir = Path(base_dir).resolve()
         self.base_dir.mkdir(parents=True, exist_ok=True)
+        self.usage_dir = self.base_dir / "_usage"
+        self.usage_dir.mkdir(parents=True, exist_ok=True)
+
+    def _safe_id(self, raw_id: str) -> str:
+        safe = "".join(c for c in raw_id if c.isalnum() or c in ("-", "_"))
+        if not safe:
+            raise ValueError("Invalid identifier.")
+        return safe
 
     def _path_for(self, session_id: str) -> Path:
-        safe = "".join(c for c in session_id if c.isalnum() or c in ("-", "_"))
-        if not safe:
-            raise ValueError("Invalid session id.")
-        return self.base_dir / f"{safe}.json"
+        return self.base_dir / f"{self._safe_id(session_id)}.json"
+
+    def _usage_path_for(self, user_id: str) -> Path:
+        return self.usage_dir / f"{self._safe_id(user_id)}.json"
 
     def _write_atomic(self, target: Path, content: str) -> None:
         tmp = target.with_name(f"{target.name}.{uuid.uuid4().hex[:6]}.tmp")
@@ -110,20 +151,63 @@ class LocalFileSessionStore(SessionStore):
         self._write_atomic(self._path_for(record.session_id), record.model_dump_json(indent=2))
         return record
 
-    def list_recent(self, limit: int = 20) -> list[dict[str, Any]]:
+    def list_recent(self, limit: int = 20, user_id: str | None = None) -> list[dict[str, Any]]:
+        target_uid = user_id or ""
         summaries: list[dict[str, Any]] = []
         for path in self.base_dir.glob("*.json"):
             try:
                 rec = SessionRecord.model_validate_json(path.read_text(encoding="utf-8"))
+                if rec.user_id != target_uid:
+                    continue
                 summaries.append(rec.summary())
             except Exception:
                 continue
         summaries.sort(key=lambda item: item["updated_at"], reverse=True)
         return summaries[:limit]
 
+    def get_user_usage(
+        self,
+        user_id: str,
+        email: str = "",
+        default_limit: int = 100_000,
+    ) -> TokenQuota:
+        path = self._usage_path_for(user_id)
+        if not path.exists():
+            return TokenQuota(
+                user_id=user_id,
+                email=email,
+                daily_limit=default_limit,
+                daily_window=utc_today_str(),
+            )
+        quota = TokenQuota.model_validate_json(path.read_text(encoding="utf-8"))
+        if email and not quota.email:
+            quota.email = email
+        return roll_quota_day(quota, default_limit=default_limit)
 
-def _clean_env_value(value: str) -> str:
-    return value.strip().strip('"').strip("'")
+    def record_user_tokens(
+        self,
+        user_id: str,
+        email: str,
+        model_key: str,
+        input_tokens: int,
+        output_tokens: int,
+        total_tokens: int,
+        weighted_tokens: int,
+        default_limit: int = 100_000,
+    ) -> TokenQuota:
+        quota = self.get_user_usage(user_id, email=email, default_limit=default_limit)
+        updated = apply_token_delta(
+            quota,
+            model_key=model_key,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            total_tokens=total_tokens,
+            weighted_tokens=weighted_tokens,
+            email=email,
+            default_limit=default_limit,
+        )
+        self._write_atomic(self._usage_path_for(user_id), updated.model_dump_json(indent=2))
+        return updated
 
 
 class SupabaseSessionStore(SessionStore):
@@ -134,23 +218,18 @@ class SupabaseSessionStore(SessionStore):
         supabase_url: str,
         api_key: str,
         table: str = "bean_online_sessions",
+        usage_table: str = "bean_user_usage",
         timeout: float = 15.0,
         client: httpx.Client | None = None,
     ) -> None:
-        clean_url = _clean_env_value(supabase_url).rstrip("/")
-        parsed = urlparse(clean_url)
-        # Users often copy Data API URL (https://<ref>.supabase.co/rest/v1); keep origin only.
-        if parsed.scheme in ("http", "https") and parsed.netloc:
-            clean_path = parsed.path.rstrip("/")
-            if clean_path in ("", "/rest/v1"):
-                clean_url = f"{parsed.scheme}://{parsed.netloc}"
-        clean_key = _clean_env_value(api_key)
-        clean_table = _clean_env_value(table).strip("/")
-        if clean_table.startswith("public."):
-            clean_table = clean_table.removeprefix("public.")
+        clean_url = normalize_supabase_origin(supabase_url)
+        clean_key = clean_env_value(api_key)
+        clean_table = clean_env_value(table).strip("/").removeprefix("public.")
+        clean_usage_table = clean_env_value(usage_table).strip("/").removeprefix("public.")
         self.backend_name = "supabase"
         self.base_url = clean_url
         self.table = clean_table or "bean_online_sessions"
+        self.usage_table = clean_usage_table or "bean_user_usage"
         self.timeout = timeout
         self._client = client
         self._headers = {
@@ -223,33 +302,113 @@ class SupabaseSessionStore(SessionStore):
             return SessionRecord.model_validate(rows[0])
         return record
 
-    def list_recent(self, limit: int = 20) -> list[dict[str, Any]]:
-        resp = self._request(
-            "GET",
-            self.table,
-            params={
-                "select": "session_id,goal,status,step_count,handoff_count,created_at,updated_at",
-                "order": "updated_at.desc",
-                "limit": str(limit),
-            },
-        )
+    def list_recent(self, limit: int = 20, user_id: str | None = None) -> list[dict[str, Any]]:
+        params: dict[str, str] = {
+            "select": "session_id,goal,status,step_count,handoff_count,run_mode,created_at,updated_at",
+            "user_id": f"eq.{user_id}" if user_id else "eq.",
+            "order": "updated_at.desc",
+            "limit": str(limit),
+        }
+        resp = self._request("GET", self.table, params=params)
         rows = resp.json()
         if not isinstance(rows, list):
             return []
         return rows
 
+    def _fetch_usage_row(self, user_id: str) -> TokenQuota | None:
+        resp = self._request(
+            "GET",
+            self.usage_table,
+            params={"user_id": f"eq.{user_id}", "select": "*"},
+        )
+        rows = resp.json()
+        if not rows:
+            return None
+        return TokenQuota.model_validate(rows[0])
+
+    def get_user_usage(
+        self,
+        user_id: str,
+        email: str = "",
+        default_limit: int = 100_000,
+    ) -> TokenQuota:
+        existing = self._fetch_usage_row(user_id)
+        if existing is None:
+            return TokenQuota(
+                user_id=user_id,
+                email=email,
+                daily_limit=default_limit,
+                daily_window=utc_today_str(),
+            )
+        if email and not existing.email:
+            existing.email = email
+        return roll_quota_day(existing, default_limit=default_limit)
+
+    def record_user_tokens(
+        self,
+        user_id: str,
+        email: str,
+        model_key: str,
+        input_tokens: int,
+        output_tokens: int,
+        total_tokens: int,
+        weighted_tokens: int,
+        default_limit: int = 100_000,
+    ) -> TokenQuota:
+        existing = self._fetch_usage_row(user_id)
+        is_new = existing is None
+        quota = existing or TokenQuota(
+            user_id=user_id,
+            email=email,
+            daily_limit=default_limit,
+            daily_window=utc_today_str(),
+        )
+        updated = apply_token_delta(
+            quota,
+            model_key=model_key,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            total_tokens=total_tokens,
+            weighted_tokens=weighted_tokens,
+            email=email,
+            default_limit=default_limit,
+        )
+        payload = updated.model_dump(mode="json")
+        payload["updated_at"] = utc_now_iso()
+        if is_new:
+            resp = self._request("POST", self.usage_table, json_body=payload)
+        else:
+            patch_body = dict(payload)
+            patch_body.pop("user_id", None)
+            resp = self._request(
+                "PATCH",
+                self.usage_table,
+                params={"user_id": f"eq.{user_id}"},
+                json_body=patch_body,
+            )
+        rows = resp.json()
+        if isinstance(rows, list) and rows:
+            return TokenQuota.model_validate(rows[0])
+        return updated
+
 
 def create_session_store(sessions_dir: Path | str | None = None) -> SessionStore:
     """Instantiate SupabaseSessionStore when env vars are set, else LocalFileSessionStore."""
-    supa_url = _clean_env_value(os.environ.get("SUPABASE_URL", ""))
+    supa_url = clean_env_value(os.environ.get("SUPABASE_URL", ""))
     supa_key = (
-        _clean_env_value(os.environ.get("SUPABASE_SERVICE_ROLE_KEY", ""))
-        or _clean_env_value(os.environ.get("SUPABASE_KEY", ""))
-        or _clean_env_value(os.environ.get("SUPABASE_ANON_KEY", ""))
+        clean_env_value(os.environ.get("SUPABASE_SERVICE_ROLE_KEY", ""))
+        or clean_env_value(os.environ.get("SUPABASE_KEY", ""))
+        or clean_env_value(os.environ.get("SUPABASE_ANON_KEY", ""))
     )
     if supa_url and supa_key:
-        table = _clean_env_value(os.environ.get("SUPABASE_TABLE", "bean_online_sessions")) or "bean_online_sessions"
-        return SupabaseSessionStore(supabase_url=supa_url, api_key=supa_key, table=table)
+        table = clean_env_value(os.environ.get("SUPABASE_TABLE", "bean_online_sessions")) or "bean_online_sessions"
+        usage_table = clean_env_value(os.environ.get("SUPABASE_USAGE_TABLE", "bean_user_usage")) or "bean_user_usage"
+        return SupabaseSessionStore(
+            supabase_url=supa_url,
+            api_key=supa_key,
+            table=table,
+            usage_table=usage_table,
+        )
 
     fallback = (
         Path(sessions_dir)

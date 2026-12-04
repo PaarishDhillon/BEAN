@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, TypeVar
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
@@ -18,6 +18,20 @@ from bean.models import ProviderSpec, RunState, RunStatus, StepContext, Strategy
 from bean.orchestrator import AdapterFactory, ProjectOrchestrator
 from bean.providers import create_adapter
 from bean.providers.discovery import fetch_provider_models
+from bean.site.auth import (
+    AuthUser,
+    AuthVerifier,
+    SupabaseAuthVerifier,
+    TokenQuota,
+    clean_env_value,
+    normalize_supabase_origin,
+)
+from bean.site.hosted import (
+    build_hosted_specs_and_env,
+    env_overrides_and_multipliers_for_hosted,
+    get_hosted_daily_token_limit,
+    load_hosted_catalog,
+)
 from bean.site.packager import build_bean_zip_bytes, build_files_zip_bytes
 from bean.site.store import SessionRecord, SessionStore, create_session_store
 from bean.tools import scan_workspace_files
@@ -28,7 +42,9 @@ SUPABASE_ENV_KEYS = (
     "SUPABASE_SERVICE_ROLE_KEY",
     "SUPABASE_KEY",
     "SUPABASE_ANON_KEY",
+    "SUPABASE_PUBLISHABLE_KEY",
     "SUPABASE_TABLE",
+    "SUPABASE_USAGE_TABLE",
 )
 MAX_STORED_FILE_BYTES = 512_000
 
@@ -50,7 +66,9 @@ class OnlineStartRunRequest(BaseModel):
     goal: str = Field(min_length=1, max_length=12000)
     strategy: StrategyMode = StrategyMode.FAILOVER
     max_total_steps: int = Field(default=25, ge=1, le=50)
-    connections: list[OnlineConnectionInput] = Field(min_length=1)
+    mode: str = Field(default="auto")  # "auto" | "hosted" | "byok" | "mock"
+    hosted_model_ids: list[str] = Field(default_factory=list)
+    connections: list[OnlineConnectionInput] = Field(default_factory=list)
 
 
 class OnlineStepRequest(BaseModel):
@@ -64,16 +82,17 @@ class OnlineTestRequest(BaseModel):
     base_url: str | None = None
 
 
-def _load_supabase_env_if_present(root_dir: Path) -> None:
-    """Load only SUPABASE_* vars from root .env when present (never AI provider keys)."""
+def _load_site_env_if_present(root_dir: Path) -> None:
+    """Load only SUPABASE_* and HOSTED_* vars from root .env (never personal AI keys)."""
     env_file = root_dir / ".env"
     if not env_file.is_file():
         return
     parsed = parse_env_file(env_file)
-    for key in SUPABASE_ENV_KEYS:
-        val = parsed.get(key, "").strip()
-        if val:
-            os.environ.setdefault(key, val)
+    for key, raw_val in parsed.items():
+        if key in SUPABASE_ENV_KEYS or key.startswith("HOSTED_"):
+            val = raw_val.strip()
+            if val:
+                os.environ.setdefault(key, val)
 
 
 def _default_model_for(provider_name: str) -> str:
@@ -185,35 +204,75 @@ def _serialize_record(
     record: SessionRecord,
     backend_name: str,
     job_error: str = "",
+    quota: TokenQuota | None = None,
+    step_tokens: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     state_dict = dict(record.state)
     state_dict["workspace"] = f"session://{record.session_id}"
     status_val = str(state_dict.get("status") or record.status)
     running = status_val == RunStatus.RUNNING.value
-    return {
+    payload: dict[str, Any] = {
         "session_id": record.session_id,
         "running": running,
         "done": not running,
         "stopping": False,
+        "run_mode": record.run_mode,
         "storage_backend": backend_name,
         "job_error": job_error,
         "state": state_dict,
         "handoff_markdown": record.handoff_markdown,
         "files": sorted(record.files.keys()),
     }
+    if quota is not None:
+        payload["quota"] = quota.to_public_dict()
+    if step_tokens is not None:
+        payload["step_tokens"] = step_tokens
+    return payload
+
+
+def _extract_bearer_token(authorization: str | None) -> str:
+    if not authorization:
+        return ""
+    parts = authorization.strip().split(" ", 1)
+    if len(parts) == 2 and parts[0].lower() == "bearer":
+        return parts[1].strip()
+    return ""
+
+
+def _resolve_public_anon_key() -> str:
+    candidate = clean_env_value(
+        os.environ.get("SUPABASE_ANON_KEY") or os.environ.get("SUPABASE_PUBLISHABLE_KEY")
+    )
+    if candidate.startswith("sb_secret_"):
+        return ""
+    return candidate
+
+
+def _create_default_auth_verifier() -> AuthVerifier | None:
+    supa_url = normalize_supabase_origin(os.environ.get("SUPABASE_URL"))
+    api_key = clean_env_value(
+        os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+        or os.environ.get("SUPABASE_KEY")
+        or _resolve_public_anon_key()
+    )
+    if supa_url and api_key:
+        return SupabaseAuthVerifier(supabase_url=supa_url, api_key=api_key)
+    return None
 
 
 def create_site_app(
     root_dir: Path | str | None = None,
     sessions_dir: Path | str | None = None,
     store: SessionStore | None = None,
+    auth_verifier: AuthVerifier | None = None,
     adapter_factory: AdapterFactory = create_adapter,
 ) -> FastAPI:
-    """Create the public Bean download + stateless online studio FastAPI application."""
+    """Create the public Bean download + Google-authenticated hosted studio FastAPI app."""
     base_dir = Path(root_dir or Path.cwd()).resolve()
     if store is None:
-        _load_supabase_env_if_present(base_dir)
+        _load_site_env_if_present(base_dir)
     session_store = store or create_session_store(sessions_dir=sessions_dir)
+    verifier = auth_verifier if auth_verifier is not None else _create_default_auth_verifier()
     ephemeral_cfg_root = Path(tempfile.gettempdir()) / "bean_online_ephemeral"
 
     app = FastAPI(title="Bean — Public Portal & Online Studio", version=__version__)
@@ -230,11 +289,42 @@ def create_site_app(
                 detail=f"Storage backend ({session_store.backend_name}) error: {exc}",
             ) from exc
 
-    def _get_record_or_404(session_id: str, not_found_msg: str = "Online session not found or expired.") -> SessionRecord:
+    def _optional_user(authorization: str | None) -> AuthUser | None:
+        token = _extract_bearer_token(authorization)
+        if not token:
+            return None
+        if verifier is None:
+            raise HTTPException(status_code=503, detail="Google Auth is not configured on this server.")
+        try:
+            return verifier.verify(token)
+        except PermissionError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Auth error: {exc}") from exc
+
+    def _require_user(authorization: str | None) -> AuthUser:
+        user = _optional_user(authorization)
+        if user is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Please sign in with Google to use free hosted AI models and track your tokens.",
+            )
+        return user
+
+    def _get_record_for_access(
+        session_id: str,
+        authorization: str | None,
+        not_found_msg: str = "Online session not found or expired.",
+    ) -> tuple[SessionRecord, AuthUser | None]:
         record = _store_op(lambda: session_store.get(session_id))
         if record is None:
             raise HTTPException(status_code=404, detail=not_found_msg)
-        return record
+        if record.user_id:
+            user = _require_user(authorization)
+            if user.user_id != record.user_id:
+                raise HTTPException(status_code=403, detail="This online build belongs to another account.")
+            return record, user
+        return record, _optional_user(authorization)
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:
@@ -261,12 +351,20 @@ def create_site_app(
     @app.get("/api/site/info")
     def site_info() -> dict[str, Any]:
         zip_bytes, files = build_bean_zip_bytes(base_dir)
+        hosted_models, _ = load_hosted_catalog()
+        public_supa_url = normalize_supabase_origin(os.environ.get("SUPABASE_URL"))
+        public_anon_key = _resolve_public_anon_key()
         return {
             "version": __version__,
             "package_name": "bean-orchestrator.zip",
             "file_count": len(files),
             "size_kb": round(len(zip_bytes) / 1024, 1),
             "storage_backend": session_store.backend_name,
+            "auth_enabled": bool(public_supa_url and public_anon_key) or auth_verifier is not None,
+            "supabase_url": public_supa_url if public_anon_key else "",
+            "supabase_anon_key": public_anon_key,
+            "hosted_models": [m.public_info() for m in hosted_models],
+            "hosted_daily_token_limit": get_hosted_daily_token_limit(),
             "sample_files": files[:18],
             "provider_types": [
                 {
@@ -277,6 +375,23 @@ def create_site_app(
                 }
                 for p in DEFAULT_PROVIDER_SPECS
             ],
+        }
+
+    @app.get("/api/online/me")
+    def get_online_me(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+        user = _optional_user(authorization)
+        if user is None:
+            return {"authenticated": False, "user": None, "quota": None}
+        daily_limit = get_hosted_daily_token_limit()
+        quota = _store_op(
+            lambda: session_store.get_user_usage(
+                user.user_id, email=user.email, default_limit=daily_limit
+            )
+        )
+        return {
+            "authenticated": True,
+            "user": user.model_dump(),
+            "quota": quota.to_public_dict(),
         }
 
     @app.get("/download/bean.zip")
@@ -322,17 +437,68 @@ def create_site_app(
         return {"ok": ok, "models": models, "message": msg}
 
     @app.get("/api/online/runs")
-    def list_online_runs() -> dict[str, Any]:
+    def list_online_runs(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+        user = _optional_user(authorization)
+        uid = user.user_id if user is not None else None
         return {
             "storage_backend": session_store.backend_name,
-            "runs": _store_op(lambda: session_store.list_recent(limit=15)),
+            "runs": _store_op(lambda: session_store.list_recent(limit=15, user_id=uid)),
         }
 
     @app.post("/api/online/runs")
-    def start_online_run(req: OnlineStartRunRequest) -> dict[str, Any]:
-        specs, _ = _build_specs_and_env(req.connections)
-        if not specs:
-            raise HTTPException(status_code=400, detail="Enable at least one AI connection.")
+    def start_online_run(
+        req: OnlineStartRunRequest,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        req_mode = req.mode.strip().lower()
+        if req_mode == "auto":
+            enabled_conns = [c for c in req.connections if c.enabled]
+            if enabled_conns:
+                req_mode = (
+                    "mock"
+                    if all(c.name.strip().lower() == "mock" for c in enabled_conns)
+                    else "byok"
+                )
+            else:
+                req_mode = "hosted"
+
+        user: AuthUser | None = _optional_user(authorization)
+        quota: TokenQuota | None = None
+
+        if req_mode == "hosted":
+            if user is None:
+                raise HTTPException(
+                    status_code=401,
+                    detail="Please sign in with Google to run free hosted AI models.",
+                )
+            daily_limit = get_hosted_daily_token_limit()
+            quota = _store_op(
+                lambda: session_store.get_user_usage(
+                    user.user_id, email=user.email, default_limit=daily_limit
+                )
+            )
+            if quota.daily_remaining <= 0:
+                raise HTTPException(
+                    status_code=429,
+                    detail=(
+                        f"Daily free token limit reached ({quota.daily_tokens_used:,} / "
+                        f"{quota.daily_limit:,} tokens). Try again tomorrow (UTC) or use "
+                        "'Use my own API keys (Advanced)'."
+                    ),
+                )
+            specs, _, _ = build_hosted_specs_and_env(req.hosted_model_ids or None)
+            if not specs:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "No free hosted models are configured on this server yet. "
+                        "Ask the owner to add HOSTED_* keys on Vercel or use 'Use my own API keys (Advanced)'."
+                    ),
+                )
+        else:
+            specs, _ = _build_specs_and_env(req.connections)
+            if not specs:
+                raise HTTPException(status_code=400, detail="Enable at least one AI connection.")
 
         session_id = uuid.uuid4().hex[:12]
         state = RunState(
@@ -347,14 +513,16 @@ def create_site_app(
             allow_commands=False,
         )
         ctx = StepContext()
-        state_dict = state.model_dump(mode="json")
         record = SessionRecord(
             session_id=session_id,
             goal=state.goal,
             status=state.status.value,
             step_count=0,
             handoff_count=0,
-            state=state_dict,
+            user_id=user.user_id if user is not None else "",
+            user_email=user.email if user is not None else "",
+            run_mode=req_mode,
+            state=state.model_dump(mode="json"),
             step_ctx=ctx.model_dump(mode="json"),
             handoff_markdown="",
             files={},
@@ -362,12 +530,16 @@ def create_site_app(
         saved = _store_op(lambda: session_store.create(record))
         return {
             "started": True,
-            **_serialize_record(saved, session_store.backend_name),
+            **_serialize_record(saved, session_store.backend_name, quota=quota),
         }
 
     @app.post("/api/online/runs/{session_id}/step")
-    def step_online_run(session_id: str, req: OnlineStepRequest) -> dict[str, Any]:
-        record = _get_record_or_404(session_id)
+    def step_online_run(
+        session_id: str,
+        req: OnlineStepRequest,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        record, user = _get_record_for_access(session_id, authorization)
 
         state = RunState.model_validate(record.state)
         ctx = (
@@ -375,11 +547,40 @@ def create_site_app(
             if record.step_ctx
             else StepContext(saw_limit_error=bool(state.exhausted_providers))
         )
-        if record.status != RunStatus.RUNNING.value or state.status != RunStatus.RUNNING:
-            return _serialize_record(record, session_store.backend_name)
+        quota: TokenQuota | None = None
+        daily_limit = get_hosted_daily_token_limit()
 
-        env_overrides = _env_overrides_for_specs(state.providers, req.connections)
+        if record.run_mode == "hosted":
+            owner = user or _require_user(authorization)
+            quota = _store_op(
+                lambda: session_store.get_user_usage(
+                    owner.user_id, email=owner.email, default_limit=daily_limit
+                )
+            )
+            if record.status == RunStatus.RUNNING.value and quota.daily_remaining <= 0:
+                state.status = RunStatus.PAUSED_LIMITS
+                state.error_message = (
+                    f"Daily free token allowance reached ({quota.daily_tokens_used:,} / "
+                    f"{quota.daily_limit:,} tokens). Resume tomorrow (UTC) or switch to your own API key."
+                )
+                record.status = state.status.value
+                record.state = state.model_dump(mode="json")
+                record.state["workspace"] = f"session://{session_id}"
+                saved = _store_op(lambda: session_store.update(record))
+                return _serialize_record(saved, session_store.backend_name, quota=quota)
+
+        if record.status != RunStatus.RUNNING.value or state.status != RunStatus.RUNNING:
+            return _serialize_record(record, session_store.backend_name, quota=quota)
+
+        multipliers: dict[str, float] = {}
+        if record.run_mode == "hosted":
+            env_overrides, multipliers = env_overrides_and_multipliers_for_hosted(state.providers)
+        else:
+            env_overrides = _env_overrides_for_specs(state.providers, req.connections)
+
         job_error = ""
+        prev_turns = len(state.turns)
+        prev_steps = state.step_count
 
         with tempfile.TemporaryDirectory(prefix="bean_step_") as tmpdir:
             ws = Path(tmpdir).resolve()
@@ -407,6 +608,43 @@ def create_site_app(
                 updated_files = _collect_workspace_files(ws) or record.files
                 handoff_md = record.handoff_markdown
 
+        step_tokens: dict[str, Any] | None = None
+        if record.run_mode == "hosted" and user is not None:
+            new_turns = state.turns[prev_turns:]
+            turn_with_usage = next((t for t in new_turns if t.event_type in ("turn", "finish")), None)
+            if turn_with_usage is not None:
+                in_tok = turn_with_usage.usage.input_tokens
+                out_tok = turn_with_usage.usage.output_tokens
+                tot_tok = turn_with_usage.usage.total_tokens or (in_tok + out_tok)
+                if tot_tok == 0 and state.step_count > prev_steps:
+                    # Fallback if an obscure free provider omits usage metadata.
+                    approx_out = max(20, len(turn_with_usage.assistant_text or "") // 4)
+                    in_tok = 150
+                    out_tok = approx_out
+                    tot_tok = in_tok + out_tok
+                weight = multipliers.get(turn_with_usage.model, 1.0)
+                weighted = max(1, round(tot_tok * weight)) if tot_tok > 0 else 0
+                model_key = f"{turn_with_usage.provider}:{turn_with_usage.model}"
+                quota = _store_op(
+                    lambda: session_store.record_user_tokens(
+                        user_id=user.user_id,
+                        email=user.email,
+                        model_key=model_key,
+                        input_tokens=in_tok,
+                        output_tokens=out_tok,
+                        total_tokens=tot_tok,
+                        weighted_tokens=weighted,
+                        default_limit=daily_limit,
+                    )
+                )
+                step_tokens = {
+                    "model_key": model_key,
+                    "input_tokens": in_tok,
+                    "output_tokens": out_tok,
+                    "total_tokens": tot_tok,
+                    "weighted_tokens": weighted,
+                }
+
         state_dict = state.model_dump(mode="json")
         state_dict["workspace"] = f"session://{session_id}"
         record.status = state.status.value
@@ -418,16 +656,30 @@ def create_site_app(
         record.files = updated_files
 
         saved = _store_op(lambda: session_store.update(record))
-        return _serialize_record(saved, session_store.backend_name, job_error=job_error)
+        return _serialize_record(
+            saved,
+            session_store.backend_name,
+            job_error=job_error,
+            quota=quota,
+            step_tokens=step_tokens,
+        )
 
     @app.get("/api/online/runs/{session_id}")
-    def get_online_run(session_id: str) -> dict[str, Any]:
-        record = _get_record_or_404(session_id)
+    def get_online_run(
+        session_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        record, _ = _get_record_for_access(session_id, authorization)
         return _serialize_record(record, session_store.backend_name)
 
     @app.post("/api/online/runs/{session_id}/stop")
-    def stop_online_run(session_id: str) -> dict[str, Any]:
-        record = _get_record_or_404(session_id, not_found_msg="Online session not found.")
+    def stop_online_run(
+        session_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        record, _ = _get_record_for_access(
+            session_id, authorization, not_found_msg="Online session not found."
+        )
         if record.status == RunStatus.RUNNING.value:
             record.status = RunStatus.PAUSED.value
             record.state["status"] = RunStatus.PAUSED.value
@@ -439,8 +691,14 @@ def create_site_app(
         }
 
     @app.get("/api/online/runs/{session_id}/file")
-    def read_online_file(session_id: str, path: str = Query(...)) -> dict[str, Any]:
-        record = _get_record_or_404(session_id, not_found_msg="Online session not found.")
+    def read_online_file(
+        session_id: str,
+        path: str = Query(...),
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        record, _ = _get_record_for_access(
+            session_id, authorization, not_found_msg="Online session not found."
+        )
         clean = Path(path).as_posix().lstrip("/")
         parts = Path(clean).parts
         if not clean or ".." in parts or (parts and parts[0] == ".bean") or clean not in record.files:
@@ -451,8 +709,13 @@ def create_site_app(
         return {"path": clean, "content": content}
 
     @app.get("/api/online/runs/{session_id}/download")
-    def download_online_project(session_id: str) -> Response:
-        record = _get_record_or_404(session_id, not_found_msg="Online session not found.")
+    def download_online_project(
+        session_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> Response:
+        record, _ = _get_record_for_access(
+            session_id, authorization, not_found_msg="Online session not found."
+        )
         zip_bytes = build_files_zip_bytes(
             record.files,
             project_name=f"bean-project-{session_id}",

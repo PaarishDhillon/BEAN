@@ -56,16 +56,18 @@ python -m bean check
 
 ## Deploy Online (GitHub + Vercel + Supabase)
 
-Bean's public website (`index.py` + `vercel.json`) runs the Download Portal and Online Browser Studio in stateless serverless mode (`POST /api/online/runs/{session_id}/step`), persisting online builds (`RunState`, `StepContext`, `HANDOFF.md`, and generated project files) in Supabase while keeping visitors' AI provider API keys strictly in browser `localStorage` and keeping shell execution disabled online.
+Bean's public website (`index.py` + `vercel.json`) runs the Download Portal and Online Browser Studio in stateless serverless mode (`POST /api/online/runs/{session_id}/step`), supporting **Google Sign-In + Hosted Free Models** (with model-dependent daily token metering in Supabase) plus an optional hidden **Advanced BYOK** drawer and the instant Mock Handoff Demo.
 
-1. **Create the Supabase table:**
-   Open your Supabase project's **SQL Editor** and run [`supabase/schema.sql`](supabase/schema.sql) to create `public.bean_online_sessions`.
+1. **Create / update the Supabase tables & Google Auth:**
+   - Open your Supabase project's **SQL Editor** and run [`supabase/schema.sql`](supabase/schema.sql) to create `public.bean_online_sessions` and `public.bean_user_usage`.
+   - Under **Authentication -> Providers -> Google**, enable Google OAuth and add your Vercel URL (`https://<your-app>.vercel.app/**`) under **Authentication -> URL Configuration -> Redirect URLs**.
 2. **Push to GitHub:**
    Commit and push this repository (`.env`, `bean.config.json`, `.bean/`, and `projects/` are gitignored).
 3. **Import into Vercel & add Environment Variables:**
    In your Vercel project's **Settings -> Environment Variables**, set:
    - `SUPABASE_URL` = your Supabase Project URL (`https://<project-ref>.supabase.co`)
-   - `SUPABASE_SERVICE_ROLE_KEY` = your Supabase `service_role` secret key
-   - `SUPABASE_TABLE` = `bean_online_sessions` (optional default)
+   - `SUPABASE_ANON_KEY` = your Supabase `anon` / `sb_publishable_...` public key (for browser Google OAuth)
+   - `SUPABASE_SERVICE_ROLE_KEY` = your Supabase `service_role` / `sb_secret_...` key (server-only)
+   - Hosted free model keys (server-only): `HOSTED_GEMINI_API_KEY`, `HOSTED_OPENROUTER_API_KEY`, `HOSTED_GROQ_API_KEY`, `HOSTED_OPENCODE_API_KEY`, plus optional `HOSTED_DAILY_TOKEN_LIMIT` (default `100000`).
 4. **Deploy:**
-   Vercel uses `vercel.json`, `requirements.txt`, and `index.py` automatically. Once live, open `/` to test the Mock Handoff Demo, plug in browser BYOK keys, inspect `HANDOFF.md`, download built projects as `.zip`, or download clean `bean-orchestrator.zip`.
+   Vercel uses `vercel.json`, `requirements.txt`, and `index.py` automatically. Once live, signed-in Google users can build using your hosted free model pool with real per-model token counting, or expand **Advanced: Use my own API keys (Hidden BYOK)** anytime.

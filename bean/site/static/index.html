@@ -366,7 +366,76 @@
       font-size: 13px;
       margin-top: 28px;
     }
+
+    .auth-quota-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      background: rgba(106, 169, 255, 0.08);
+      border: 1px solid rgba(106, 169, 255, 0.28);
+      border-radius: 10px;
+      padding: 12px 15px;
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+    .quota-track {
+      width: 240px;
+      max-width: 100%;
+      height: 7px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .quota-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--ok), var(--accent));
+      transition: width 0.25s ease;
+    }
+    details.byok-drawer {
+      margin-top: 14px;
+      border: 1px dashed var(--border);
+      border-radius: 9px;
+      padding: 9px 11px;
+      background: rgba(9, 13, 20, 0.45);
+    }
+    details.byok-drawer summary {
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      user-select: none;
+    }
+    details.byok-drawer[open] summary {
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+    .hosted-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12.5px;
+    }
+    .hosted-pill label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 600;
+    }
   </style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
   <nav>
@@ -381,6 +450,9 @@
         <a href="#download">Download</a>
       </div>
       <div class="nav-actions">
+        <span id="navUserBadge" class="tool-chip" style="display:none;margin:0;"></span>
+        <button type="button" id="navGoogleSignInBtn" style="display:none;">Sign in with Google</button>
+        <button type="button" class="small" id="navSignOutBtn" style="display:none;">Sign out</button>
         <a class="btn" href="#studio">Try Online</a>
         <a class="btn primary" href="/download/bean.zip">Download Bean (.zip)</a>
       </div>
@@ -455,20 +527,33 @@
 
     <section id="studio">
       <h2 class="section-title">Use Bean Online (Browser Studio)</h2>
-      <p class="section-sub">Try the built-in Mock Handoff Demo immediately, or bring your own API keys to build and download a project right from your browser.</p>
+      <p class="section-sub">Sign in with Google to build for free using hosted AI models with model-based token metering—or run the instant Mock Handoff Demo with zero login.</p>
 
-      <div class="studio-banner">
-        <div>
-          <strong>Privacy & Sandbox Notice:</strong> Your API keys stay in your browser (<code>localStorage</code>) and are never saved to the server or database. Shell execution is disabled online; download your generated project as a <code>.zip</code>.
-          <span id="storageBadge" class="tool-chip" style="margin-left:6px;">Store: checking...</span>
+      <div class="auth-quota-bar" id="authQuotaBanner">
+        <div style="flex:1;min-width:240px;">
+          <div id="authStatusLine">
+            <strong>Sign in with Google</strong> to use free hosted AI models without managing any API keys.
+            <span id="storageBadge" class="tool-chip" style="margin-left:6px;">Store: checking...</span>
+          </div>
+          <div id="quotaMeterBlock" style="display:none;margin-top:6px;">
+            <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;">
+              <span id="quotaDailyText">Daily Allowance: 0 / 100,000 tokens</span>
+              <span id="quotaTotalText" style="color:var(--muted);">Total Used: 0 tokens</span>
+            </div>
+            <div class="quota-track"><div id="quotaFillBar" class="quota-fill"></div></div>
+            <div id="quotaByModelChips" style="margin-top:5px;"></div>
+          </div>
         </div>
-        <button type="button" class="small" id="openOnlineKeysBtn">Manage Browser Keys</button>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button type="button" class="primary" id="studioGoogleSignInBtn">Sign in with Google</button>
+          <button type="button" class="small" id="studioSignOutBtn" style="display:none;">Sign out</button>
+        </div>
       </div>
 
       <div class="studio-grid">
         <div class="card">
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-            <button type="button" class="small" id="studioMockBtn">Load Mock Handoff Demo (No Keys Needed)</button>
+            <button type="button" class="small" id="studioMockBtn">Load Mock Handoff Demo (No Login Needed)</button>
           </div>
 
           <label for="onlineGoalInput">Project Prompt</label>
@@ -488,18 +573,33 @@
             </div>
           </div>
 
-          <div class="field">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <label style="margin:0;">Your Browser AI Pipeline</label>
-              <button type="button" class="small" id="studioAddAiBtn">+ Add AI</button>
+          <div class="field" id="hostedModelsSection">
+            <label>Hosted Free AI Models</label>
+            <div id="hostedModelList" class="provider-list">
+              <div class="hint">Loading free backend models...</div>
+            </div>
+          </div>
+
+          <details class="byok-drawer" id="byokDrawer">
+            <summary>Advanced: Use my own API keys (Hidden BYOK)</summary>
+            <label style="display:flex;align-items:center;gap:8px;color:var(--text);cursor:pointer;margin-bottom:8px;">
+              <input type="checkbox" id="useByokCheck" style="width:auto;" />
+              <span>Override hosted models with my own browser API keys</span>
+            </label>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <span class="hint" style="margin:0;">Stored only in browser <code>localStorage</code></span>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="small" id="studioAddAiBtn">+ Add AI</button>
+                <button type="button" class="small" id="openOnlineKeysBtn">Manage Keys</button>
+              </div>
             </div>
             <div id="onlineProviderList" class="provider-list"></div>
-          </div>
+          </details>
 
           <div class="actions">
             <button type="button" class="primary" id="onlineStartBtn">Build Online</button>
             <button type="button" id="onlineStopBtn" style="display:none;border-color:var(--err);color:var(--err);">Stop</button>
-            <a class="btn" id="onlineDownloadProjectBtn" href="#" style="display:none;">Download Built Project (.zip)</a>
+            <button type="button" id="onlineDownloadProjectBtn" style="display:none;">Download Built Project (.zip)</button>
           </div>
           <div id="onlineNotice" class="notice-box"></div>
 
@@ -674,14 +774,30 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
     const STORAGE_KEY = "bean_online_connections_v1";
     let connections = [];
     let providerDefaults = {};
+    let hostedModels = [];
+    let siteInfoData = {};
+    let supabaseClient = null;
+    let currentSession = null;
+    let currentUser = null;
+    let currentQuota = null;
     let currentSessionId = "";
+    let currentRunMode = "hosted";
     let stepLoopActive = false;
     let stopRequested = false;
 
+    function authHeaders() {
+      const token = currentSession?.access_token;
+      return token ? { "Authorization": `Bearer ${token}` } : {};
+    }
+
     async function api(url, opts = {}) {
       const res = await fetch(url, {
-        headers: { "Content-Type": "application/json" },
         ...opts,
+        headers: {
+          "Content-Type": "application/json",
+          ...authHeaders(),
+          ...(opts.headers || {}),
+        },
       });
       const raw = await res.text();
       let data = {};
@@ -881,8 +997,128 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
       ];
       saveConnections();
       renderAllConnections();
-      showBox("onlineNotice", "Loaded 2 mock AIs: Mock #1 hits a simulated 429 limit and hands off to Mock #2. Click Build Online!", "ok");
+      document.getElementById("useByokCheck").checked = true;
+      showBox("onlineNotice", "Loaded 2 mock AIs (no login needed). Click Build Online!", "ok");
     }
+
+    function renderHostedModels() {
+      const list = document.getElementById("hostedModelList");
+      if (!hostedModels.length) {
+        list.innerHTML = '<div class="hint" style="padding:9px;border:1px dashed var(--border);border-radius:8px;">No hosted free models configured on this server yet. Use <strong>Load Mock Handoff Demo</strong> or expand <strong>Advanced: Use my own API keys</strong> below.</div>';
+        return;
+      }
+      list.innerHTML = hostedModels.map((m) => `
+        <div class="hosted-pill">
+          <label>
+            <input type="checkbox" class="hosted-chk" value="${escapeHtml(m.id)}" checked style="width:auto;" />
+            <span>${escapeHtml(m.label)}</span>
+          </label>
+          <span class="hint" style="margin:0;">${escapeHtml(m.model)} · ${escapeHtml(String(m.token_multiplier || 1))}x tokens</span>
+        </div>
+      `).join("");
+    }
+
+    function renderAuthAndQuota() {
+      const signedIn = Boolean(currentUser && currentSession?.access_token);
+      const badge = document.getElementById("storageBadge")?.outerHTML || '<span id="storageBadge" class="tool-chip" style="margin-left:6px;">Store: checking...</span>';
+      const navUser = document.getElementById("navUserBadge");
+      const navIn = document.getElementById("navGoogleSignInBtn");
+      const navOut = document.getElementById("navSignOutBtn");
+      const stIn = document.getElementById("studioGoogleSignInBtn");
+      const stOut = document.getElementById("studioSignOutBtn");
+      const statusLine = document.getElementById("authStatusLine");
+      const meterBlock = document.getElementById("quotaMeterBlock");
+
+      if (signedIn) {
+        const label = currentUser.email || currentUser.name || "Google User";
+        navUser.textContent = label;
+        navUser.style.display = "inline-block";
+        navIn.style.display = "none";
+        navOut.style.display = "inline-flex";
+        stIn.style.display = "none";
+        stOut.style.display = "inline-flex";
+        statusLine.innerHTML = `Signed in as <strong>${escapeHtml(label)}</strong> · Token usage depends on actual model tokens consumed. ${badge}`;
+        meterBlock.style.display = "block";
+      } else {
+        navUser.style.display = "none";
+        navIn.style.display = "inline-flex";
+        navOut.style.display = "none";
+        stIn.style.display = "inline-flex";
+        stOut.style.display = "none";
+        statusLine.innerHTML = `<strong>Sign in with Google</strong> to use free hosted AI models without managing any API keys. ${badge}`;
+        meterBlock.style.display = "none";
+      }
+
+      if (currentQuota) {
+        const used = Number(currentQuota.daily_tokens_used || 0);
+        const limit = Math.max(1, Number(currentQuota.daily_limit || 100000));
+        const rem = Math.max(0, Number(currentQuota.daily_remaining ?? (limit - used)));
+        const total = Number(currentQuota.total_tokens_used || 0);
+        const pct = Math.min(100, Math.round((used / limit) * 100));
+        document.getElementById("quotaDailyText").textContent =
+          `Today's Usage: ${used.toLocaleString()} / ${limit.toLocaleString()} tokens (${rem.toLocaleString()} left)`;
+        document.getElementById("quotaTotalText").textContent =
+          `Lifetime: ${total.toLocaleString()} tokens`;
+        document.getElementById("quotaFillBar").style.width = `${pct}%`;
+        const byModel = currentQuota.usage_by_model || {};
+        const chips = Object.entries(byModel).map(([mk, st]) =>
+          `<span class="tool-chip">${escapeHtml(mk)}: ${Number(st.total_tokens || 0).toLocaleString()} tok</span>`
+        ).join("");
+        document.getElementById("quotaByModelChips").innerHTML = chips;
+      }
+    }
+
+    async function refreshUserSession() {
+      if (!currentSession?.access_token) {
+        currentUser = null;
+        currentQuota = null;
+        renderAuthAndQuota();
+        return;
+      }
+      try {
+        const me = await api("/api/online/me");
+        if (me.authenticated) {
+          currentUser = me.user;
+          currentQuota = me.quota;
+        } else {
+          currentUser = null;
+          currentQuota = null;
+        }
+      } catch {
+        // Keep UI clean if auth endpoint cannot validate yet.
+      }
+      renderAuthAndQuota();
+    }
+
+    async function signInWithGoogle() {
+      if (!supabaseClient) {
+        showBox("onlineNotice", "Google Sign-In needs SUPABASE_URL, SUPABASE_ANON_KEY, and Google provider enabled in Supabase Auth. Meanwhile you can try Load Mock Handoff Demo or Advanced BYOK.", "err");
+        return;
+      }
+      const { error } = await supabaseClient.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.origin + window.location.pathname },
+      });
+      if (error) {
+        showBox("onlineNotice", `Google sign-in error: ${error.message}`, "err");
+      }
+    }
+
+    async function signOutGoogle() {
+      if (supabaseClient) {
+        await supabaseClient.auth.signOut();
+      }
+      currentSession = null;
+      currentUser = null;
+      currentQuota = null;
+      renderAuthAndQuota();
+      await refreshRecentRuns();
+    }
+
+    document.getElementById("navGoogleSignInBtn").onclick = signInWithGoogle;
+    document.getElementById("studioGoogleSignInBtn").onclick = signInWithGoogle;
+    document.getElementById("navSignOutBtn").onclick = signOutGoogle;
+    document.getElementById("studioSignOutBtn").onclick = signOutGoogle;
 
     document.getElementById("studioMockBtn").onclick = loadMockDemo;
     document.getElementById("heroDemoBtn").onclick = () => {
@@ -1007,9 +1243,11 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
         document.getElementById("oConnLabel").value = "";
         document.getElementById("oConnKey").value = "";
         if (res.ok) {
+          document.getElementById("useByokCheck").checked = true;
           showBox("onlineNotice", `Added ${entry.label} (${entry.model}) — ready! Click Build Online to start.`, "ok");
           closeModal();
         } else {
+          document.getElementById("useByokCheck").checked = true;
           showBox("oModalMsg", `Saved ${entry.label}, but key test failed: ${res.message}`, "err");
           showBox("onlineNotice", `Saved ${entry.label} (test failed: ${res.message}). You can still replace the key or test again.`, "err");
         }
@@ -1022,6 +1260,10 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
       if (data.storage_backend) {
         document.getElementById("storageBadge").textContent = `Store: ${data.storage_backend}`;
       }
+      if (data.quota) {
+        currentQuota = data.quota;
+        renderAuthAndQuota();
+      }
       document.getElementById("oStatStatus").textContent = running ? "running..." : (s.status || "idle");
       document.getElementById("oStatActive").textContent = s.last_provider || (s.providers?.[s.active_provider_index || 0]?.label || "-");
       document.getElementById("oStatSteps").textContent = `${s.step_count || 0} / ${s.max_total_steps || 0}`;
@@ -1033,7 +1275,7 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
       const dlBtn = document.getElementById("onlineDownloadProjectBtn");
       if (data.files && data.files.length) {
         dlBtn.style.display = "inline-flex";
-        dlBtn.href = `/api/online/runs/${encodeURIComponent(data.session_id)}/download`;
+        dlBtn.dataset.sessionId = data.session_id;
       } else {
         dlBtn.style.display = "none";
       }
@@ -1106,7 +1348,7 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
       }
     }
 
-    async function runStepLoop(sessionId) {
+    async function runStepLoop(sessionId, runMode = "hosted") {
       stepLoopActive = true;
       stopRequested = false;
       const startBtn = document.getElementById("onlineStartBtn");
@@ -1116,7 +1358,7 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
         let stepNum = 1;
         while (!stopRequested && currentSessionId === sessionId) {
           showBox("onlineNotice", `Running step ${stepNum} — waiting for AI response...`, "info");
-          const enabled = connections.filter((c) => c.enabled);
+          const enabled = runMode === "hosted" ? [] : connections.filter((c) => c.enabled);
           const stepRes = await api(`/api/online/runs/${encodeURIComponent(sessionId)}/step`, {
             method: "POST",
             body: JSON.stringify({ connections: enabled }),
@@ -1153,13 +1395,40 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
         document.getElementById("onlineGoalInput").focus();
         return;
       }
-      const enabled = connections.filter((c) => c.enabled);
-      if (!enabled.length) {
-        const msg = "No enabled AI connections yet — add an API key below (or close & click Load Mock Handoff Demo).";
-        showBox("onlineNotice", msg, "err");
-        openModal(msg, "info");
-        return;
+
+      const useByok = document.getElementById("useByokCheck").checked;
+      let payload = {
+        goal,
+        strategy: document.getElementById("onlineStrategySelect").value,
+        max_total_steps: Number(document.getElementById("onlineStepsInput").value) || 25,
+      };
+
+      if (useByok) {
+        const enabled = connections.filter((c) => c.enabled);
+        if (!enabled.length) {
+          const msg = "BYOK override is checked, but no browser AI connections are enabled. Add an API key below or uncheck BYOK.";
+          showBox("onlineNotice", msg, "err");
+          openModal(msg, "info");
+          return;
+        }
+        payload.mode = enabled.every((c) => c.name === "mock") ? "mock" : "byok";
+        payload.connections = enabled;
+      } else {
+        if (!currentSession?.access_token) {
+          showBox("onlineNotice", "Please click 'Sign in with Google' above to run free hosted AI models (or try Mock Demo / Advanced BYOK).", "err");
+          return;
+        }
+        const selectedHosted = [...document.querySelectorAll(".hosted-chk:checked")].map((el) => el.value);
+        if (!selectedHosted.length) {
+          showBox("onlineNotice", "Select at least one hosted free AI model (or expand Advanced BYOK below).", "err");
+          return;
+        }
+        payload.mode = "hosted";
+        payload.hosted_model_ids = selectedHosted;
+        payload.connections = [];
       }
+
+      currentRunMode = payload.mode;
       showBox("onlineNotice", "Creating online build session...", "info");
       document.getElementById("oStatStatus").textContent = "starting...";
       document.getElementById("onlineTimeline").innerHTML = '<div class="hint">Creating online session and sending prompt to AI #1...</div>';
@@ -1169,20 +1438,40 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
       try {
         const res = await api("/api/online/runs", {
           method: "POST",
-          body: JSON.stringify({
-            goal,
-            strategy: document.getElementById("onlineStrategySelect").value,
-            max_total_steps: Number(document.getElementById("onlineStepsInput").value) || 25,
-            connections: enabled,
-          }),
+          body: JSON.stringify(payload),
         });
         currentSessionId = res.session_id;
         renderOnlinePayload(res);
-        await runStepLoop(res.session_id);
+        await runStepLoop(res.session_id, payload.mode);
       } catch (err) {
         showBox("onlineNotice", err.message, "err");
         startBtn.disabled = false;
         startBtn.textContent = "Build Online";
+      }
+    };
+
+    document.getElementById("onlineDownloadProjectBtn").onclick = async () => {
+      const sid = document.getElementById("onlineDownloadProjectBtn").dataset.sessionId || currentSessionId;
+      if (!sid) return;
+      try {
+        const res = await fetch(`/api/online/runs/${encodeURIComponent(sid)}/download`, {
+          headers: authHeaders(),
+        });
+        if (!res.ok) {
+          const text = await res.text();
+          throw new Error(text || `Download failed (${res.status})`);
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `bean-project-${sid}.zip`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        showBox("onlineNotice", err.message, "err");
       }
     };
 
@@ -1221,14 +1510,29 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
     async function initSite() {
       loadConnections();
       const info = await api("/api/site/info");
+      siteInfoData = info;
+      hostedModels = info.hosted_models || [];
       document.getElementById("bundleMeta").textContent =
         `v${info.version} · ${info.package_name} · ${info.file_count} files (${info.size_kb} KB)`;
       document.getElementById("storageBadge").textContent = `Store: ${info.storage_backend || "local"}`;
       for (const pt of (info.provider_types || [])) {
         providerDefaults[pt.name] = pt;
       }
+      renderHostedModels();
       syncConnType();
       renderAllConnections();
+
+      if (info.supabase_url && info.supabase_anon_key && window.supabase?.createClient) {
+        supabaseClient = window.supabase.createClient(info.supabase_url, info.supabase_anon_key);
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        currentSession = session || null;
+        supabaseClient.auth.onAuthStateChange(async (_event, sess) => {
+          currentSession = sess || null;
+          await refreshUserSession();
+          await refreshRecentRuns();
+        });
+      }
+      await refreshUserSession();
       await refreshRecentRuns();
     }
 

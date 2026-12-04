@@ -18,7 +18,13 @@ from bean.orchestrator import ProjectOrchestrator
 from bean.providers import create_adapter
 from bean.providers.mock import MockProviderAdapter
 from bean.site.app import create_site_app
-from bean.site.store import SessionRecord, SupabaseSessionStore, create_session_store
+from bean.site.auth import AuthUser, AuthVerifier, SupabaseAuthVerifier
+from bean.site.store import (
+    LocalFileSessionStore,
+    SessionRecord,
+    SupabaseSessionStore,
+    create_session_store,
+)
 
 
 def _mock_factory(spec: ProviderSpec, config: ConfigManager):
@@ -350,3 +356,217 @@ def test_orchestrator_step_once_round_robin_handoff(tmp_path: Path) -> None:
     assert len(state.handoffs) >= 1
     assert state.handoffs[0].from_provider == "AI One"
     assert state.handoffs[0].to_provider == "AI Two"
+
+
+class _FakeVerifier(AuthVerifier):
+    def __init__(self, users: dict[str, AuthUser]) -> None:
+        self.users = users
+
+    def verify(self, access_token: str) -> AuthUser:
+        if access_token not in self.users:
+            raise PermissionError("Invalid test token")
+        return self.users[access_token]
+
+
+def test_hosted_free_models_google_auth_token_metering_and_isolation(
+    tmp_path: Path, monkeypatch
+) -> None:
+    # Personal local keys in env must stay separate; only HOSTED_* env vars power hosted pool.
+    monkeypatch.setenv("HOSTED_GEMINI_API_KEY", "HOSTED_SECRET_GEMINI")
+    monkeypatch.setenv("HOSTED_GEMINI_MODEL", "mock-limit-demo")
+    monkeypatch.setenv("HOSTED_GEMINI_MULTIPLIER", "1.0")
+    monkeypatch.setenv("HOSTED_OPENROUTER_API_KEY", "HOSTED_SECRET_OPENROUTER")
+    monkeypatch.setenv("HOSTED_OPENROUTER_MODEL", "mock-project-builder")
+    monkeypatch.setenv("HOSTED_OPENROUTER_MULTIPLIER", "2.0")
+    monkeypatch.setenv("HOSTED_DAILY_TOKEN_LIMIT", "1200")
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_ANON_KEY", "public-anon-key-safe")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "super-secret-service-role")
+
+    verifier = _FakeVerifier(
+        {
+            "alice-jwt": AuthUser(user_id="uid_alice", email="alice@gmail.com", name="Alice"),
+            "bob-jwt": AuthUser(user_id="uid_bob", email="bob@gmail.com", name="Bob"),
+        }
+    )
+
+    seen_hosted_keys: list[str | None] = []
+
+    def _hosted_mock_factory(spec: ProviderSpec, config: ConfigManager):
+        seen_hosted_keys.append(config.get_api_key(spec))
+        return MockProviderAdapter(model=spec.model, name=spec.name)
+
+    app = create_site_app(
+        root_dir=tmp_path,
+        store=LocalFileSessionStore(tmp_path / "_sessions"),
+        auth_verifier=verifier,
+        adapter_factory=_hosted_mock_factory,
+    )
+    client = TestClient(app)
+
+    # /api/site/info exposes hosted model metadata & anon key, NEVER server secrets.
+    info = client.get("/api/site/info")
+    assert info.status_code == 200
+    info_json = info.json()
+    assert info_json["auth_enabled"] is True
+    assert info_json["supabase_anon_key"] == "public-anon-key-safe"
+    assert "HOSTED_SECRET_GEMINI" not in json.dumps(info_json)
+    assert "super-secret-service-role" not in json.dumps(info_json)
+    assert [m["id"] for m in info_json["hosted_models"]] == ["hosted_gemini", "hosted_openrouter"]
+
+    # Unauthenticated visitor cannot run hosted backend models
+    anon_start = client.post(
+        "/api/online/runs",
+        json={"goal": "Hosted build", "mode": "hosted", "hosted_model_ids": ["hosted_gemini"]},
+    )
+    assert anon_start.status_code == 401
+
+    alice_hdr = {"Authorization": "Bearer alice-jwt"}
+    bob_hdr = {"Authorization": "Bearer bob-jwt"}
+
+    me = client.get("/api/online/me", headers=alice_hdr)
+    assert me.status_code == 200
+    assert me.json()["authenticated"] is True
+    assert me.json()["quota"]["daily_limit"] == 1200
+
+    # Alice starts a hosted free multi-AI failover build with zero browser API keys
+    start = client.post(
+        "/api/online/runs",
+        headers=alice_hdr,
+        json={
+            "goal": "Build app using hosted free pool",
+            "mode": "hosted",
+            "hosted_model_ids": ["hosted_gemini", "hosted_openrouter"],
+            "max_total_steps": 10,
+        },
+    )
+    assert start.status_code == 200
+    sid = start.json()["session_id"]
+
+    # Bob cannot access, step, or download Alice's run
+    assert client.get(f"/api/online/runs/{sid}", headers=bob_hdr).status_code == 403
+    assert client.post(f"/api/online/runs/{sid}/step", headers=bob_hdr, json={}).status_code == 403
+    assert client.get(f"/api/online/runs/{sid}/download", headers=bob_hdr).status_code == 403
+    assert client.get("/api/online/runs", headers=bob_hdr).json()["runs"] == []
+
+    # Alice drives the hosted run to completion across Gemini -> OpenRouter handoff
+    last_payload = None
+    for _ in range(10):
+        step = client.post(f"/api/online/runs/{sid}/step", headers=alice_hdr, json={})
+        assert step.status_code == 200
+        last_payload = step.json()
+        if last_payload["done"]:
+            break
+
+    assert last_payload is not None
+    assert last_payload["state"]["status"] == "completed"
+    assert "HOSTED_SECRET_GEMINI" in seen_hosted_keys
+    assert "HOSTED_SECRET_OPENROUTER" in seen_hosted_keys
+
+    # Quota reflects exact model token counts + multiplier (gemini=200*1, openrouter=460*2 = 1120 used)
+    quota = last_payload["quota"]
+    assert quota["total_tokens_used"] == 660
+    assert quota["daily_tokens_used"] == 1120
+    assert quota["daily_remaining"] == 80
+    assert "Gemini Free:mock-limit-demo" in quota["usage_by_model"]
+    assert "OpenRouter Free:mock-project-builder" in quota["usage_by_model"]
+    assert quota["usage_by_model"]["OpenRouter Free:mock-project-builder"]["weighted_tokens"] == 920
+
+    # Download works with Alice's Authorization header
+    dl = client.get(f"/api/online/runs/{sid}/download", headers=alice_hdr)
+    assert dl.status_code == 200
+
+    # Exhaust Alice's remaining 80 tokens -> next hosted run returns 429, while Mock/BYOK still works
+    monkeypatch.setenv("HOSTED_DAILY_TOKEN_LIMIT", "1120")
+    blocked = client.post(
+        "/api/online/runs",
+        headers=alice_hdr,
+        json={"goal": "Exceed quota", "mode": "hosted", "hosted_model_ids": ["hosted_gemini"]},
+    )
+    assert blocked.status_code == 429
+
+    byok_fallback = client.post(
+        "/api/online/runs",
+        headers=alice_hdr,
+        json={
+            "goal": "Fallback mock",
+            "mode": "mock",
+            "connections": [{"name": "mock", "model": "mock-project-builder", "enabled": True}],
+        },
+    )
+    assert byok_fallback.status_code == 200
+
+
+def test_supabase_user_usage_and_auth_verifier_roundtrip() -> None:
+    usage_rows: dict[str, dict[str, Any]] = {}
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/auth/v1/user":
+            if request.headers.get("Authorization") == "Bearer valid-google-jwt":
+                return httpx.Response(
+                    200,
+                    json={
+                        "id": "usr_123",
+                        "email": "dev@gmail.com",
+                        "user_metadata": {"full_name": "Dev User"},
+                    },
+                )
+            return httpx.Response(401, json={"error": "invalid"})
+
+        if request.url.path == "/rest/v1/bean_user_usage":
+            qs = parse_qs(urlparse(str(request.url)).query)
+            if request.method == "GET":
+                uid = qs["user_id"][0].removeprefix("eq.")
+                row = usage_rows.get(uid)
+                return httpx.Response(200, json=[row] if row else [])
+            if request.method == "POST":
+                body = json.loads(request.content.decode("utf-8"))
+                usage_rows[body["user_id"]] = dict(body)
+                return httpx.Response(201, json=[usage_rows[body["user_id"]]])
+            if request.method == "PATCH":
+                uid = qs["user_id"][0].removeprefix("eq.")
+                patch = json.loads(request.content.decode("utf-8"))
+                usage_rows[uid].update(patch)
+                return httpx.Response(200, json=[usage_rows[uid]])
+
+        return httpx.Response(404, json={})
+
+    mock_client = httpx.Client(transport=httpx.MockTransport(_handler))
+    verifier = SupabaseAuthVerifier(
+        supabase_url="https://example.supabase.co/rest/v1",
+        api_key="sb_secret_key",
+        client=mock_client,
+    )
+    user = verifier.verify("valid-google-jwt")
+    assert user.user_id == "usr_123"
+    assert user.email == "dev@gmail.com"
+
+    store = SupabaseSessionStore(
+        supabase_url="https://example.supabase.co",
+        api_key="sb_secret_key",
+        client=mock_client,
+    )
+    q1 = store.record_user_tokens(
+        user_id="usr_123",
+        email="dev@gmail.com",
+        model_key="gemini:gemini-3.5-flash-lite",
+        input_tokens=100,
+        output_tokens=50,
+        total_tokens=150,
+        weighted_tokens=150,
+        default_limit=50000,
+    )
+    assert q1.daily_tokens_used == 150
+    q2 = store.record_user_tokens(
+        user_id="usr_123",
+        email="dev@gmail.com",
+        model_key="openrouter:openrouter/free",
+        input_tokens=200,
+        output_tokens=100,
+        total_tokens=300,
+        weighted_tokens=450,
+        default_limit=50000,
+    )
+    assert q2.total_tokens_used == 450
+    assert q2.daily_tokens_used == 600
+    assert q2.usage_by_model["openrouter:openrouter/free"]["weighted_tokens"] == 450
