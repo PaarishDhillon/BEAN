@@ -285,10 +285,13 @@ def test_supabase_session_store_postgrest_roundtrip(tmp_path: Path, monkeypatch)
         return httpx.Response(200, json=[])
 
     sb_store = SupabaseSessionStore(
-        supabase_url='"https://example.supabase.co/"',
+        supabase_url='"https://example.supabase.co/rest/v1/"',
         api_key='"sb_secret_modern_key"',
+        table="public.bean_online_sessions",
         client=httpx.Client(transport=httpx.MockTransport(_sb_handler)),
     )
+    assert sb_store.base_url == "https://example.supabase.co"
+    assert sb_store.table == "bean_online_sessions"
     assert sb_store.get("abc") is None
     assert sb_headers.get("apikey") == "sb_secret_modern_key"
     assert "authorization" not in sb_headers

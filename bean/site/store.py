@@ -10,6 +10,7 @@ import uuid
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from pydantic import BaseModel, Field
@@ -137,10 +138,19 @@ class SupabaseSessionStore(SessionStore):
         client: httpx.Client | None = None,
     ) -> None:
         clean_url = _clean_env_value(supabase_url).rstrip("/")
+        parsed = urlparse(clean_url)
+        # Users often copy Data API URL (https://<ref>.supabase.co/rest/v1); keep origin only.
+        if parsed.scheme in ("http", "https") and parsed.netloc:
+            clean_path = parsed.path.rstrip("/")
+            if clean_path in ("", "/rest/v1"):
+                clean_url = f"{parsed.scheme}://{parsed.netloc}"
         clean_key = _clean_env_value(api_key)
+        clean_table = _clean_env_value(table).strip("/")
+        if clean_table.startswith("public."):
+            clean_table = clean_table.removeprefix("public.")
         self.backend_name = "supabase"
         self.base_url = clean_url
-        self.table = _clean_env_value(table) or "bean_online_sessions"
+        self.table = clean_table or "bean_online_sessions"
         self.timeout = timeout
         self._client = client
         self._headers = {
