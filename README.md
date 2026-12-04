@@ -56,7 +56,7 @@ python -m bean check
 
 ## Deploy Online (GitHub + Vercel + Supabase)
 
-Bean's public website (`api/index.py` + `vercel.json`) runs the Download Portal and Online Browser Studio in stateless serverless mode (`POST /api/online/runs/{session_id}/step`), persisting online builds (`RunState`, `StepContext`, `HANDOFF.md`, and generated project files) in Supabase while keeping visitors' AI provider API keys strictly in browser `localStorage` and keeping shell execution disabled online.
+Bean's public website (`index.py` + `vercel.json`) runs the Download Portal and Online Browser Studio in stateless serverless mode (`POST /api/online/runs/{session_id}/step`), persisting online builds (`RunState`, `StepContext`, `HANDOFF.md`, and generated project files) in Supabase while keeping visitors' AI provider API keys strictly in browser `localStorage` and keeping shell execution disabled online.
 
 1. **Create the Supabase table:**
    Open your Supabase project's **SQL Editor** and run [`supabase/schema.sql`](supabase/schema.sql) to create `public.bean_online_sessions`.
@@ -68,4 +68,4 @@ Bean's public website (`api/index.py` + `vercel.json`) runs the Download Portal 
    - `SUPABASE_SERVICE_ROLE_KEY` = your Supabase `service_role` secret key
    - `SUPABASE_TABLE` = `bean_online_sessions` (optional default)
 4. **Deploy:**
-   Vercel uses `vercel.json`, `requirements.txt`, and `api/index.py` automatically. Once live, open `/` to test the Mock Handoff Demo, plug in browser BYOK keys, inspect `HANDOFF.md`, download built projects as `.zip`, or download clean `bean-orchestrator.zip`.
+   Vercel uses `vercel.json`, `requirements.txt`, and `index.py` automatically. Once live, open `/` to test the Mock Handoff Demo, plug in browser BYOK keys, inspect `HANDOFF.md`, download built projects as `.zip`, or download clean `bean-orchestrator.zip`.
