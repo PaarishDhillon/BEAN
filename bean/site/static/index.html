@@ -3,813 +3,1644 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Bean — Developer Multi-AI Workbench & Desktop App</title>
+  <title>Bean — Multi-AI Handoff Studio & Desktop App</title>
   <style>
     :root {
-      --bg: #080b11;
-      --surface: #0f141e;
-      --surface-2: #161d2b;
-      --surface-3: #1c2537;
-      --border: #232e42;
-      --text: #e6ecf5;
-      --muted: #8a99b2;
-      --accent: #6aa9ff;
-      --accent-2: #8e7bff;
-      --ok: #3ad29f;
-      --warn: #f5b041;
-      --err: #ff6b78;
-      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color-scheme: dark;
+      --bg-app: #1b1b1e;
+      --bg-sidebar: #141416;
+      --bg-surface: #232327;
+      --bg-surface-2: #2a2a2f;
+      --bg-elevated: #2f2f35;
+      --bg-code: #141417;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text: #f3f3f5;
+      --muted: #9899a1;
+      --subtle: #666770;
+      --primary: #ededf0;
+      --primary-fg: #141416;
+      --accent: #338ad3;
+      --accent-text: #66a4de;
+      --accent-wash: rgba(51, 138, 211, 0.14);
+      --st-working: #60a5fa;
+      --st-handoff: #e58bb5;
+      --st-paused: #f59e0b;
+      --st-ready: #4ade80;
+      --st-failed: #fb4934;
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --radius-xl: 14px;
+      --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sidebar-w: 256px;
+      --inspector-w: 356px;
     }
+
     * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
-    body {
+    html, body {
       margin: 0;
-      font-family: var(--sans);
-      background: var(--bg);
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg-app);
       color: var(--text);
-      line-height: 1.48;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
     }
-    a { color: inherit; text-decoration: none; }
-    .shell { max-width: 1540px; margin: 0 auto; padding: 0 20px; }
+    a { color: var(--accent-text); text-decoration: none; }
+    a:hover { text-decoration: underline; }
 
-    /* Sticky Top Developer Bar */
-    nav {
-      position: sticky;
-      top: 0;
-      z-index: 50;
-      background: rgba(15, 20, 30, 0.92);
-      backdrop-filter: blur(10px);
-      border-bottom: 1px solid var(--border);
-    }
-    .nav-inner {
+    /* Custom subtle dark scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.22); }
+
+    /* Application 3-Pane Shell */
+    .app-shell {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 10px 0;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 800;
-      font-size: 16px;
-      letter-spacing: -0.2px;
-    }
-    .brand-badge {
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: #07101d;
-      padding: 3px 8px;
-      border-radius: 6px;
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: 0.7px;
-    }
-    .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 18px;
-      font-size: 13px;
-      color: var(--muted);
-    }
-    .nav-links a:hover { color: var(--text); }
-    .nav-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    @media (max-width: 780px) {
-      .nav-links { display: none; }
-      .nav-actions .btn, .nav-actions button { padding: 6px 10px; font-size: 12px; }
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+      position: relative;
+      background: var(--bg-app);
     }
 
+    /* Buttons */
     button, .btn {
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 6px 11px;
+      cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      border-radius: 7px;
-      padding: 8px 13px;
-      font-size: 12.5px;
-      font-weight: 600;
-      cursor: pointer;
-      font-family: inherit;
       white-space: nowrap;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
-    button:hover, .btn:hover { border-color: var(--accent); }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button:hover, .btn:hover {
+      background: var(--bg-surface);
+      border-color: var(--border-strong);
+      text-decoration: none;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.primary, .btn.primary {
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: #07101d;
-      border: none;
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: var(--primary);
+      font-weight: 600;
     }
-    button.small { padding: 4px 9px; font-size: 11.5px; }
-
-    /* Compact Hero Header Strip */
-    .hero-strip {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 18px;
-      flex-wrap: wrap;
-      padding: 18px 0 14px;
-      border-bottom: 1px solid var(--border);
+    button.primary:hover, .btn.primary:hover {
+      background: #ffffff;
+      border-color: #ffffff;
     }
-    .hero-strip h1 {
-      margin: 0;
-      font-size: clamp(20px, 2.3vw, 27px);
-      font-weight: 800;
-      letter-spacing: -0.4px;
-    }
-    .hero-strip p {
-      margin: 4px 0 0;
-      font-size: 13px;
+    button.ghost {
+      border-color: transparent;
       color: var(--muted);
-      max-width: 720px;
     }
-    .hero-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button.ghost:hover {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      border-color: transparent;
+    }
+    button.small { padding: 4px 8px; font-size: 12px; border-radius: var(--radius-sm); }
+    button.icon-btn {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: var(--radius-sm);
+      border-color: transparent;
+      color: var(--muted);
+    }
+    button.icon-btn:hover {
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text);
+    }
 
-    /* Auth / Quota Strip */
-    .auth-quota-bar {
+    /* Inputs */
+    input[type="text"], input[type="password"], input[type="number"], select, textarea {
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text);
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 7px 10px;
+      outline: none;
+      width: 100%;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: rgba(102, 164, 222, 0.55);
+    }
+    label.field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .hint { font-size: 12px; color: var(--muted); }
+    .mono { font-family: var(--font-mono); }
+
+    /* Left Sidebar */
+    .sidebar {
+      width: var(--sidebar-w);
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 14px;
-      font-size: 12.5px;
-      margin: 14px 0;
-    }
-    .quota-track {
-      width: 240px;
-      max-width: 100%;
-      height: 6px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 999px;
+      flex-direction: column;
       overflow: hidden;
-      margin-top: 5px;
+      transition: width 0.16s ease, transform 0.2s ease;
+      z-index: 40;
     }
-    .quota-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--ok), var(--accent));
-      transition: width 0.25s ease;
+    .app-shell.sidebar-collapsed .sidebar {
+      width: 54px;
+    }
+    .sidebar-header {
+      height: 46px;
+      padding: 0 10px 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .brand-btn {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      background: transparent;
+      border: none;
+      padding: 4px;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 14px;
+      letter-spacing: -0.2px;
+      cursor: pointer;
+    }
+    .brand-btn:hover { background: transparent; border-color: transparent; }
+    .brand-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: rgba(51, 138, 211, 0.16);
+      border: 1px solid rgba(102, 164, 222, 0.32);
+      color: var(--accent-text);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .app-shell.sidebar-collapsed .brand-text,
+    .app-shell.sidebar-collapsed .sb-hide-collapsed {
+      display: none !important;
+    }
+    .app-shell.sidebar-collapsed .sidebar-header {
+      justify-content: center;
+      padding: 0;
+    }
+    .app-shell.sidebar-collapsed .sb-collapse-btn {
+      display: none;
+    }
+    .app-shell.sidebar-collapsed .nav-row,
+    .app-shell.sidebar-collapsed .footer-row {
+      justify-content: center;
+      padding: 0;
     }
 
-    /* IDE Workbench Grid (Orchestrator Sidebar + Bean Main Workspace) */
-    .workbench {
-      display: grid;
-      grid-template-columns: 330px minmax(0, 1fr);
-      gap: 16px;
-      align-items: start;
-      padding-bottom: 24px;
+    .sb-search-wrap {
+      padding: 4px 10px 8px;
+      position: relative;
+      flex-shrink: 0;
     }
-    @media (max-width: 1040px) {
-      .workbench { grid-template-columns: 1fr; }
+    .sb-search-wrap svg {
+      position: absolute;
+      left: 19px;
+      top: 50%;
+      transform: translateY(-60%);
+      color: var(--subtle);
+      pointer-events: none;
     }
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 14px;
+    .sb-search {
+      height: 30px;
+      padding: 4px 44px 4px 28px !important;
+      font-size: 12.5px !important;
+      background: rgba(255, 255, 255, 0.03) !important;
+      border-color: var(--border) !important;
     }
-    .panel-header {
+    .kbd-hint {
+      position: absolute;
+      right: 17px;
+      top: 50%;
+      transform: translateY(-60%);
+      font-size: 11px;
+      color: var(--subtle);
+      font-family: var(--font-mono);
+      pointer-events: none;
+    }
+
+    .sb-nav {
+      padding: 2px 8px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .nav-row {
+      height: 31px;
+      padding: 0 9px;
+      border-radius: var(--radius-sm);
+      border: none;
+      background: transparent;
+      color: var(--muted);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      margin-bottom: 10px;
-    }
-    .panel-title {
-      font-size: 12px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
-      color: var(--muted);
-    }
-
-    /* Sessions Rail */
-    .session-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      max-height: 250px;
-      overflow-y: auto;
-      padding-right: 2px;
-    }
-    .session-item {
+      font-size: 13px;
+      font-weight: 500;
       width: 100%;
       text-align: left;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 10px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .nav-row:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      text-decoration: none;
+    }
+    .nav-row.active {
+      background: var(--bg-surface);
+      color: var(--text);
+    }
+    .nav-row-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .nav-row-left svg { flex-shrink: 0; opacity: 0.85; }
+    .nav-badge {
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.06);
+      padding: 1px 6px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .sb-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 4px 10px 6px;
+      flex-shrink: 0;
+    }
+    .sb-section-head {
+      padding: 4px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .session-dir {
+      flex: 1;
+      overflow-y: auto;
+      padding: 2px 8px 10px;
       display: flex;
       flex-direction: column;
-      gap: 3px;
-      white-space: normal;
-      justify-content: flex-start;
-      align-items: flex-start;
+      gap: 1px;
     }
-    .session-item:hover { border-color: var(--accent); }
-    .session-item.active {
-      border-color: var(--accent);
-      background: rgba(106, 169, 255, 0.08);
-    }
-    .session-top {
+    .session-row {
+      height: 30px;
+      padding: 0 8px;
+      border-radius: var(--radius-sm);
+      border: none;
+      background: transparent;
+      color: var(--muted);
       display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       width: 100%;
+      text-align: left;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .session-row:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      border: none;
+    }
+    .session-row.active {
+      background: var(--bg-surface);
+      color: var(--text);
+    }
+    .session-row.active::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 6px;
+      bottom: 6px;
+      width: 2px;
+      border-radius: 2px;
+      background: var(--st-working);
+    }
+    .session-row-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .session-title {
+      font-size: 12.5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .session-meta-mini {
+      font-size: 11px;
+      color: var(--subtle);
+      font-family: var(--font-mono);
+      flex-shrink: 0;
+    }
+
+    /* Status Glyphs */
+    .st-glyph {
+      width: 13px;
+      height: 13px;
+      flex-shrink: 0;
+      display: inline-grid;
+      place-items: center;
+    }
+    .st-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--subtle);
+    }
+    .st-dot.ready { background: var(--st-ready); }
+    .st-dot.paused { background: var(--st-paused); }
+    .st-dot.failed { background: var(--st-failed); }
+    .st-dot.handoff { background: var(--st-handoff); }
+    .st-spinner {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 1.7px solid rgba(96, 165, 250, 0.25);
+      border-top-color: var(--st-working);
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .sidebar-footer {
+      border-top: 1px solid var(--border);
+      padding: 8px;
+      display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      font-size: 11px;
-      color: var(--muted);
+      flex-shrink: 0;
     }
-    .session-goal {
-      font-size: 12.5px;
+    .footer-row {
+      height: 32px;
+      padding: 0 8px;
+      border-radius: var(--radius-sm);
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 0;
+      justify-content: flex-start;
+      text-align: left;
+    }
+    .footer-row:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      border: none;
+    }
+    .user-avatar {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent-wash);
+      color: var(--accent-text);
+      border: 1px solid rgba(102, 164, 222, 0.35);
+      font-size: 11px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .footer-user-text {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.15;
+    }
+    .footer-user-name {
+      font-size: 12px;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .footer-user-sub {
+      font-size: 10.5px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+
+    /* Center Workspace */
+    .center-stage {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-app);
+    }
+    .topbar {
+      height: 46px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+      background: var(--bg-app);
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+    .topbar-title {
+      font-size: 13.5px;
       font-weight: 600;
       color: var(--text);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      width: 100%;
     }
-
-    label {
-      display: block;
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       font-size: 11.5px;
       color: var(--muted);
-      font-weight: 600;
-      margin-bottom: 5px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 8px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
-    textarea, input[type="text"], input[type="password"], input[type="number"], select {
-      width: 100%;
-      background: var(--bg);
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .segmented {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 2px;
+      gap: 2px;
+    }
+    .segmented button {
+      border: none;
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: var(--radius-sm);
+      color: var(--muted);
+    }
+    .segmented button.active {
+      background: var(--bg-surface-2);
       color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 10px;
-      font-size: 12.5px;
-      font-family: inherit;
     }
-    textarea {
+    .mobile-only { display: none; }
+
+    /* Views */
+    .view-pane {
+      flex: 1;
+      min-height: 0;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .view-pane.active { display: flex; }
+
+    /* Empty / Antigravity New Build View */
+    .empty-stage {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 20px;
+    }
+    .composer-hero {
+      width: 100%;
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .hero-heading {
+      text-align: center;
+      margin-bottom: 4px;
+    }
+    .hero-heading h1 {
+      margin: 0 0 6px;
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.5px;
+      color: var(--text);
+    }
+    .hero-heading p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .composer-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-xl);
+      padding: 12px 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+    }
+    .composer-card textarea {
+      background: transparent !important;
+      border: none !important;
+      padding: 4px 2px !important;
       min-height: 82px;
+      max-height: 220px;
       resize: vertical;
-      font-family: var(--sans);
-      line-height: 1.45;
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--text);
     }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-    .field { margin-top: 12px; }
-    .hint { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
-    .divider { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
-
-    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--muted); flex-shrink: 0; }
-    .dot.ok { background: var(--ok); }
-    .dot.warn { background: var(--warn); }
-    .dot.err { background: var(--err); }
-    .dot.info { background: var(--accent); }
-
-    .provider-list { display: flex; flex-direction: column; gap: 7px; margin-top: 6px; }
-    .provider-item {
-      background: var(--bg);
+    .composer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      border-top: 1px solid var(--border);
+      padding-top: 9px;
+    }
+    .composer-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ctrl-pill {
+      height: 28px;
+      padding: 0 9px;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.04);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      font-size: 12px;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .ctrl-pill select, .ctrl-pill input[type="number"] {
+      background: transparent !important;
+      border: none !important;
+      padding: 0 !important;
+      font-size: 12px !important;
+      width: auto !important;
+      color: var(--text);
+    }
+    .ctrl-pill select option { background: var(--bg-elevated); color: var(--text); }
+    .ctrl-pill input[type="number"] { width: 38px !important; text-align: center; }
+
+    .starter-chips {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .starter-chip {
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 11px;
+    }
+    .starter-chip:hover {
+      color: var(--text);
+      background: var(--bg-surface);
+      border-color: var(--border-strong);
+    }
+    .composer-footnote {
+      text-align: center;
+      font-size: 12px;
+      color: var(--subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .quiet-link {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: 12px;
+      color: var(--muted);
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.18);
+      border-radius: 0;
+    }
+    .quiet-link:hover {
+      background: none;
+      border-color: var(--text);
+      color: var(--text);
+    }
+
+    /* Active Session Stream (OrchestratorInc conversation view style) */
+    .session-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 22px 24px 28px;
+    }
+    .session-stream {
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .user-bubble-wrap {
+      display: flex;
+      justify-content: flex-end;
+    }
+    .user-bubble {
+      max-width: min(540px, 90%);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--text);
+      white-space: pre-wrap;
+    }
+
+    /* Relay Worker Group Card (from ao_orch.jpg!) */
+    .relay-card {
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .relay-card-head {
+      padding: 9px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+    .relay-worker-row {
+      padding: 9px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .relay-worker-row:first-child { border-top: none; }
+    .relay-worker-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .worker-badge-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+      flex-shrink: 0;
+    }
+    .relay-worker-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    /* Timeline Turns & Handoff Cards */
+    .turn-block {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 4px 0;
+    }
+    .turn-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .turn-tools {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .file-mention-chip {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(51, 138, 211, 0.14);
+      color: #a8ccf0;
+    }
+    .turn-body {
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .handoff-event {
+      border: 1px solid rgba(229, 139, 181, 0.32);
+      background: rgba(229, 139, 181, 0.06);
+      border-radius: 9px;
+      padding: 10px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .handoff-event-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #f3c1d8;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .error-event {
+      border: 1px solid rgba(251, 73, 52, 0.35);
+      background: rgba(251, 73, 52, 0.08);
+      border-radius: 9px;
+      padding: 10px 13px;
+      font-size: 13px;
+      color: #ffcac4;
+      white-space: pre-wrap;
+    }
+    .done-event {
+      border: 1px solid rgba(74, 222, 128, 0.28);
+      background: rgba(74, 222, 128, 0.06);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* Anchored Bottom Session Action Bar */
+    .session-dock {
+      border-top: 1px solid var(--border);
+      padding: 10px 20px;
+      background: var(--bg-app);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    /* Kanban Board View (from ao_hero.png & ao_board.jpg!) */
+    .board-subbar {
+      padding: 10px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .board-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(230px, 1fr));
+      overflow-x: auto;
+      overflow-y: hidden;
+      min-height: 0;
+    }
+    .board-col {
+      border-right: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .board-col:last-child { border-right: none; }
+    .board-col-head {
+      padding: 12px 14px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
+      flex-shrink: 0;
+    }
+    .board-col-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .board-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      text-align: left;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: stretch;
+      white-space: normal;
+      cursor: pointer;
+    }
+    .board-card:hover {
+      background: var(--bg-surface-2);
+      border-color: var(--border-strong);
+    }
+    .board-card.needs-you {
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+    .board-card-goal {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .board-card-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+    .board-card-foot {
+      border-top: 1px solid var(--border);
+      padding-top: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+    }
+
+    /* Right Inspector Panel */
+    .inspector {
+      width: var(--inspector-w);
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      overflow: hidden;
+      z-index: 35;
+    }
+    .app-shell.inspector-closed .inspector {
+      display: none;
+    }
+    .inspector-head {
+      height: 46px;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .insp-tabs {
+      display: flex;
+      gap: 2px;
+      overflow-x: auto;
+    }
+    .insp-tab {
+      border: none;
+      padding: 5px 8px;
+      font-size: 12px;
+      border-radius: var(--radius-sm);
+      color: var(--muted);
+    }
+    .insp-tab.active {
+      background: var(--bg-surface);
+      color: var(--text);
+    }
+    .insp-pane {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 12px;
+      gap: 12px;
+    }
+    .insp-pane.active { display: flex; }
+
+    .file-list {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-code);
+      max-height: 180px;
+      overflow-y: auto;
+      padding: 4px;
+    }
+    .file-row {
+      width: 100%;
+      justify-content: space-between;
+      border: none;
+      padding: 5px 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+      border-radius: 5px;
+    }
+    .file-row.active {
+      background: var(--accent-wash);
+      color: var(--accent-text);
+    }
+    pre.code-block {
+      margin: 0;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 11px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      color: #e4e5ea;
+      white-space: pre-wrap;
+      word-break: break-word;
+      flex: 1;
+      min-height: 180px;
+      overflow-y: auto;
+    }
+
+    /* Pipeline Items in Inspector / Modal */
+    .conn-item {
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
       padding: 8px 10px;
       display: flex;
       flex-direction: column;
       gap: 6px;
     }
-    .provider-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-    .provider-name { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; }
-    .provider-controls { display: flex; gap: 4px; }
-    .provider-sub { display: grid; grid-template-columns: 1fr 58px; gap: 6px; }
-    .provider-sub input { padding: 4px 7px; font-size: 11.5px; font-family: var(--mono); }
-
-    .hosted-pill {
+    .conn-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 7px 10px;
-      font-size: 12px;
     }
-    .hosted-pill label {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      margin: 0;
-      color: var(--text);
-      cursor: pointer;
-      font-weight: 600;
-    }
-
-    details.byok-drawer {
-      margin-top: 12px;
-      border: 1px dashed var(--border);
-      border-radius: 8px;
-      padding: 8px 10px;
-      background: rgba(8, 11, 17, 0.55);
-    }
-    details.byok-drawer summary {
-      cursor: pointer;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--muted);
-      user-select: none;
-    }
-    details.byok-drawer[open] summary {
-      color: var(--text);
-      margin-bottom: 9px;
-    }
-
-    .notice-box {
-      font-size: 12.5px;
-      margin-top: 10px;
-      border-radius: 8px;
-      display: none;
-      padding: 8px 11px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    .notice-box.show { display: block; }
-    .notice-box.err { border-color: var(--err); background: rgba(255, 107, 120, 0.12); color: #ffd4d9; }
-    .notice-box.ok { border-color: var(--ok); background: rgba(58, 210, 159, 0.10); color: #c7f9e8; }
-    .notice-box.info { border-color: var(--accent); background: rgba(106, 169, 255, 0.11); color: #dde2ff; }
-    .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
-
-    /* Telemetry Strip + Workspace Tabs */
-    .stats-grid {
+    .conn-sub {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 8px;
-      margin: 12px 0;
-    }
-    @media (max-width: 780px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
-    .stat-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
-    .stat-label { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
-    .stat-val { font-size: 13.5px; font-weight: 700; margin-top: 2px; word-break: break-word; }
-
-    .tabs {
-      display: flex;
+      grid-template-columns: 1fr 64px;
       gap: 6px;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 9px;
-      margin-bottom: 12px;
-      flex-wrap: wrap;
     }
-    .tab { background: transparent; border: 1px solid transparent; color: var(--muted); padding: 5px 11px; }
-    .tab.active { background: var(--surface-2); border-color: var(--border); color: var(--text); }
-    .tab-pane { display: none; }
-    .tab-pane.active { display: block; }
+    .conn-sub input { padding: 4px 7px; font-size: 12px; }
 
-    .timeline { display: flex; flex-direction: column; gap: 9px; max-height: 480px; overflow-y: auto; padding-right: 4px; }
-    .event-card { background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
-    .event-card.handoff { border-color: var(--warn); background: rgba(245, 176, 65, 0.08); }
-    .event-card.error { border-color: var(--err); background: rgba(255, 107, 120, 0.08); }
-    .event-card.finish { border-color: var(--ok); background: rgba(58, 210, 159, 0.08); }
-    .event-meta { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-bottom: 5px; gap: 8px; flex-wrap: wrap; }
-    .tool-chip {
-      display: inline-block;
-      font-family: var(--mono);
-      font-size: 11px;
-      background: var(--surface-2);
+    /* Notice Toast / Inline Banner */
+    .notice {
+      display: none;
+      font-size: 12.5px;
+      padding: 8px 11px;
+      border-radius: var(--radius-md);
       border: 1px solid var(--border);
-      border-radius: 5px;
-      padding: 2px 7px;
-      margin: 2px 4px 0 0;
-    }
-
-    pre {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 12px;
-      font-family: var(--mono);
-      font-size: 12px;
-      overflow-x: auto;
-      white-space: pre-wrap;
-      word-break: break-word;
-      margin: 0;
-    }
-    .files-split { display: grid; grid-template-columns: 220px 1fr; gap: 10px; min-height: 320px; }
-    @media (max-width: 780px) { .files-split { grid-template-columns: 1fr; } }
-    .file-list {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px;
-      max-height: 440px;
-      overflow-y: auto;
-    }
-    .file-btn {
-      display: block;
-      width: 100%;
-      text-align: left;
-      background: transparent;
-      border: none;
-      padding: 6px 8px;
-      font-family: var(--mono);
-      font-size: 12px;
+      background: var(--bg-surface);
       color: var(--text);
-      border-radius: 6px;
-      justify-content: flex-start;
+      white-space: pre-wrap;
     }
-    .file-btn:hover, .file-btn.active { background: var(--surface-2); color: var(--accent); }
-    .code-toolbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 6px;
-      font-family: var(--mono);
-      font-size: 11.5px;
-      color: var(--muted);
-    }
+    .notice.show { display: block; }
+    .notice.err { border-color: rgba(251, 73, 52, 0.45); background: rgba(251, 73, 52, 0.08); color: #ffcac4; }
+    .notice.ok { border-color: rgba(74, 222, 128, 0.35); background: rgba(74, 222, 128, 0.07); color: #ccfbe0; }
+    .notice.info { border-color: rgba(102, 164, 222, 0.35); background: rgba(51, 138, 211, 0.10); color: #d5e8fa; }
 
-    /* Desktop App & Architecture Band */
-    section.band { padding: 26px 0; border-top: 1px solid var(--border); }
-    .section-title { font-size: 20px; font-weight: 800; margin: 0 0 6px; }
-    .section-sub { font-size: 13.5px; color: var(--muted); margin: 0 0 18px; max-width: 760px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-    .download-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    @media (max-width: 860px) { .grid-3, .download-grid { grid-template-columns: 1fr; } }
-    .info-card {
-      background: var(--surface);
+    /* Quota Bar (hidden unless hosted models enabled) */
+    .quota-track {
+      height: 6px;
+      background: var(--bg-code);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px;
+      border-radius: 999px;
+      overflow: hidden;
     }
-    .info-card h3 { margin: 0 0 6px; font-size: 15px; }
-    .info-card p { margin: 0; font-size: 13px; color: var(--muted); }
+    .quota-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent-text);
+      transition: width 0.2s ease;
+    }
+    .usage-chip {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 3px 7px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      color: var(--text);
+      margin: 2px 4px 2px 0;
+    }
 
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12.5px; }
-    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; }
-
-    /* Modal */
+    /* Dialogs (DESIGN.md Interface v2: 14px corners, subtle translucent dark, blurred scrim) */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(4, 7, 13, 0.78);
+      background: rgba(0, 0, 0, 0.62);
+      backdrop-filter: blur(4px);
       display: none;
       align-items: center;
       justify-content: center;
-      z-index: 90;
       padding: 16px;
+      z-index: 90;
     }
     .modal-backdrop.open { display: flex; }
     .modal {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      width: 100%;
-      max-width: 560px;
-      padding: 20px;
-      max-height: 90vh;
+      width: min(620px, 100%);
+      max-height: 88vh;
       overflow-y: auto;
+      background: rgba(28, 28, 31, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: var(--radius-xl);
+      padding: 20px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
     }
-    .modal h2 { margin: 0 0 10px; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .modal-head h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
 
-    footer {
-      border-top: 1px solid var(--border);
-      padding: 20px 0 32px;
-      color: var(--muted);
-      font-size: 12.5px;
+    /* Mobile & Tablet Responsive Overlay */
+    .drawer-scrim {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      z-index: 32;
+    }
+    @media (max-width: 1120px) {
+      .inspector {
+        position: fixed;
+        right: 0;
+        top: 0;
+        bottom: 0;
+        width: min(380px, 92vw);
+        box-shadow: -12px 0 36px rgba(0, 0, 0, 0.5);
+      }
+      .app-shell.inspector-open-mobile .drawer-scrim { display: block; }
+    }
+    @media (max-width: 900px) {
+      .mobile-only { display: inline-grid; }
+      .sidebar {
+        position: fixed;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 268px !important;
+        transform: translateX(-100%);
+        box-shadow: 12px 0 36px rgba(0, 0, 0, 0.5);
+      }
+      .app-shell.sidebar-mobile-open .sidebar { transform: translateX(0); }
+      .app-shell.sidebar-mobile-open .drawer-scrim { display: block; }
+      .app-shell.sidebar-mobile-open .brand-text,
+      .app-shell.sidebar-mobile-open .sb-hide-collapsed { display: initial !important; }
+      .sb-collapse-btn { display: none; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .hero-heading h1 { font-size: 21px; }
     }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-  <nav>
-    <div class="shell nav-inner">
-      <div class="brand">
-        <span class="brand-badge">BEAN</span>
-        <span>Multi-AI Orchestrator</span>
-      </div>
-      <div class="nav-links">
-        <a href="#studio">Workbench</a>
-        <a href="#download">Desktop (.exe)</a>
-        <a href="#how-it-works">How It Works</a>
-      </div>
-      <div class="nav-actions">
-        <span id="navUserBadge" class="tool-chip" style="display:none;margin:0;"></span>
-        <button type="button" id="navGoogleSignInBtn" style="display:none;">Sign in with Google</button>
-        <button type="button" class="small" id="navSignOutBtn" style="display:none;">Sign out</button>
-        <a class="btn primary" href="/download/bean.exe">Download Bean (.exe)</a>
-      </div>
-    </div>
-  </nav>
+  <div class="app-shell inspector-closed" id="appShell">
+    <div class="drawer-scrim" id="drawerScrim"></div>
 
-  <div class="shell">
-    <div class="hero-strip">
-      <div>
-        <h1>One Prompt. Multiple AIs. Zero Lost Progress.</h1>
-        <p>Orchestrate your free Gemini, OpenRouter, Groq, OpenAI, and Claude keys sequentially with automatic HTTP 429 limit failover, live <code>HANDOFF.md</code> state, optional Google token tracking, and downloadable projects or standalone Windows app.</p>
+    <!-- Left Antigravity / Orchestrator Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <button type="button" class="brand-btn" id="brandHomeBtn" data-sidebar-brand title="Bean — Home">
+          <span class="brand-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          </span>
+          <span class="brand-text">Bean</span>
+        </button>
+        <button type="button" class="icon-btn sb-collapse-btn" id="sidebarCollapseBtn" title="Toggle sidebar">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        </button>
       </div>
-      <div class="hero-actions">
-        <button type="button" id="heroDemoBtn">Run Mock Handoff Demo</button>
-        <a class="btn primary" href="/download/bean.exe">Download Bean (.exe)</a>
-      </div>
-    </div>
 
-    <div class="auth-quota-bar" id="authQuotaBanner">
-      <div style="flex:1;min-width:240px;">
-        <div id="authStatusLine">
-          <strong>Zero-Server-Key Mode:</strong> Your free AI keys stay strictly in browser <code>localStorage</code>.
-          <span id="storageBadge" class="tool-chip" style="margin-left:6px;">Store: checking...</span>
+      <div class="sb-search-wrap sb-hide-collapsed">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="sessionSearchInput" class="sb-search" type="text" placeholder="Search builds..." />
+        <span class="kbd-hint">Ctrl K</span>
+      </div>
+
+      <nav class="sb-nav" aria-label="Workspace Navigation">
+        <button type="button" class="nav-row active" id="navNewBuildBtn" title="New Build">
+          <span class="nav-row-left">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+            <span class="sb-hide-collapsed">New Build</span>
+          </span>
+        </button>
+        <button type="button" class="nav-row" id="navBoardBtn" title="Kanban Board">
+          <span class="nav-row-left">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+            <span class="sb-hide-collapsed">Board</span>
+          </span>
+          <span class="nav-badge sb-hide-collapsed" id="navSessionCount">0</span>
+        </button>
+        <button type="button" class="nav-row" id="navPipelineBtn" title="AI Pipeline & Browser Keys">
+          <span class="nav-row-left">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            <span class="sb-hide-collapsed">AI Pipeline</span>
+          </span>
+          <span class="nav-badge sb-hide-collapsed" id="navAiCount">0 keys</span>
+        </button>
+        <a class="nav-row" href="/download/bean.exe" title="Download Windows Desktop App (.exe)">
+          <span class="nav-row-left">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span class="sb-hide-collapsed">Desktop App</span>
+          </span>
+          <span class="nav-badge sb-hide-collapsed">.exe</span>
+        </a>
+      </nav>
+
+      <div class="sb-divider"></div>
+
+      <div class="sb-section-head sb-hide-collapsed">
+        <span>Sessions</span>
+        <button type="button" class="icon-btn" id="sidebarQuickAddBtn" title="New Build" style="width:22px;height:22px;">+</button>
+      </div>
+
+      <div class="session-dir sb-hide-collapsed" id="sessionSidebarList">
+        <div class="hint" style="padding:8px 6px;">Loading builds...</div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button type="button" class="footer-row" id="sidebarAccountBtn" title="Account & Token Usage">
+          <span class="user-avatar" id="sbUserAvatar">G</span>
+          <span class="footer-user-text sb-hide-collapsed">
+            <span class="footer-user-name" id="sbAccountName">Browser keys mode</span>
+            <span class="footer-user-sub" id="sbAccountSub">Local · 0 tok</span>
+          </span>
+        </button>
+        <button type="button" class="icon-btn sb-hide-collapsed" id="sidebarSignOutBtn" title="Sign out" style="display:none;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+        <button type="button" class="icon-btn sb-hide-collapsed" id="sidebarHelpBtn" title="How Multi-AI Handoff Works">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Center Main Stage -->
+    <main class="center-stage">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="icon-btn mobile-only" id="mobileMenuBtn" title="Menu">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <span class="topbar-title" id="topbarTitle">New Build</span>
+          <span class="status-chip" id="topbarStatusChip">
+            <span class="st-dot" id="topbarStatusDot"></span>
+            <span id="topbarStatusText">Ready</span>
+          </span>
         </div>
-        <div id="quotaMeterBlock" style="display:none;margin-top:6px;">
-          <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;">
-            <span id="quotaDailyText">Today's Tokens: 0</span>
-            <span id="quotaTotalText" style="color:var(--muted);">Lifetime Tokens: 0</span>
+
+        <div class="topbar-right">
+          <div class="segmented" role="tablist">
+            <button type="button" class="active" id="viewTabSession">Session</button>
+            <button type="button" id="viewTabBoard">Board</button>
           </div>
-          <div class="quota-track" id="quotaTrackRow"><div id="quotaFillBar" class="quota-fill"></div></div>
-          <div id="quotaByModelChips" style="margin-top:5px;"></div>
+          <button type="button" id="toggleInspectorBtn" title="Toggle Inspector Panel">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+            <span>Inspector</span>
+            <span class="nav-badge" id="inspFileBadge" style="display:none;">0</span>
+          </button>
+          <button type="button" class="primary" id="topbarNewTaskBtn">+ Task</button>
         </div>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <button type="button" class="primary" id="studioGoogleSignInBtn" style="display:none;">Sign in with Google</button>
-        <button type="button" class="small" id="studioSignOutBtn" style="display:none;">Sign out</button>
-      </div>
-    </div>
+      </header>
 
-    <!-- Developer IDE Workbench -->
-    <section id="studio" class="workbench">
-      <!-- Left Rail: Sessions + Relay Pipeline Config -->
-      <aside class="panel">
-        <div class="panel-header">
-          <span class="panel-title">Sessions</span>
-          <button type="button" class="small" id="newBuildBtn">+ New Build</button>
-        </div>
-        <div id="sessionSidebarList" class="session-list">
-          <div class="hint">Loading recent sessions...</div>
+      <!-- View 1: Session Workspace (New Build Composer OR Active Handoff Stream) -->
+      <section class="view-pane active" id="viewSession">
+        <!-- State 1A: Antigravity New Build Composer -->
+        <div class="empty-stage" id="emptySessionState">
+          <div class="composer-hero">
+            <div class="hero-heading">
+              <h1>What do you want to build?</h1>
+              <p>Orchestrate Gemini, OpenRouter, Groq, Claude &amp; ChatGPT sequentially with automatic 429 handoffs.</p>
+            </div>
+
+            <div class="composer-card">
+              <textarea id="onlineGoalInput" placeholder="Describe the project, scripts, or web app for your AI pipeline to build..."></textarea>
+              <div class="composer-bar">
+                <div class="composer-controls">
+                  <button type="button" class="ctrl-pill" id="composerPipelineBtn" title="Configure AI Pipeline & Free Browser Keys">
+                    <span class="st-dot" id="composerPipeDot"></span>
+                    <span id="composerPipeLabel">Pipeline: 0 keys</span>
+                  </button>
+                  <div class="ctrl-pill" title="Orchestration Strategy">
+                    <select id="onlineStrategySelect">
+                      <option value="failover">Failover on limit</option>
+                      <option value="round_robin">Round-robin</option>
+                    </select>
+                  </div>
+                  <div class="ctrl-pill" title="Maximum steps across all models">
+                    <span class="hint">Steps</span>
+                    <input id="onlineStepsInput" type="number" min="1" max="50" value="25" />
+                  </div>
+                  <label class="ctrl-pill" id="composerHostedPill" style="display:none;cursor:pointer;">
+                    <input type="checkbox" id="useByokCheck" style="width:auto;" />
+                    <span>Use browser keys</span>
+                  </label>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <button type="button" class="small" id="studioMockBtn" title="Load 2 simulated AIs showing limit handoff">Mock Demo</button>
+                  <button type="button" class="primary" id="onlineStartBtn">Build</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="starter-chips">
+              <button type="button" class="starter-chip" id="chipMockDemo">Try 2-AI Limit Handoff Demo</button>
+              <button type="button" class="starter-chip" data-preset="Build a clean Python CLI task tracker with JSON storage and unit tests.">Python CLI Task Tracker</button>
+              <button type="button" class="starter-chip" data-preset="Build a responsive interactive calculator web app using HTML, CSS, and JavaScript.">Interactive Calculator Web App</button>
+            </div>
+
+            <div id="onlineNoticeEmpty" class="notice"></div>
+
+            <div class="composer-footnote">
+              <span>Free API keys stay strictly in browser <code>localStorage</code></span>
+              <span>·</span>
+              <a href="/download/bean.exe">Download Bean Desktop (.exe)</a>
+              <span>·</span>
+              <button type="button" class="quiet-link" id="emptyHowItWorksBtn">How handoff works</button>
+              <span id="emptySignInWrap" style="display:none;">· <button type="button" class="quiet-link" id="emptySignInBtn">Sign in with Google for token stats</button></span>
+            </div>
+          </div>
         </div>
 
-        <hr class="divider" />
+        <!-- State 1B: Active / Loaded Session Stream -->
+        <div class="view-pane" id="activeSessionState" style="flex:1;">
+          <div class="session-scroll" id="sessionScroll">
+            <div class="session-stream">
+              <div class="user-bubble-wrap">
+                <div class="user-bubble" id="sessionGoalBubble"></div>
+              </div>
 
-        <div class="panel-header">
-          <span class="panel-title">Relay Settings</span>
+              <!-- Inline Relay Card (ao_orch.jpg style) -->
+              <div class="relay-card" id="relayWorkerCard">
+                <div class="relay-card-head">
+                  <strong id="relayCardTitle">Multi-AI Handoff Relay</strong>
+                  <span class="hint mono" id="relayCardMeta">0 / 25 steps · 0 handoffs · 0 files</span>
+                </div>
+                <div id="relayWorkerRows"></div>
+              </div>
+
+              <!-- Chronological Stream -->
+              <div id="onlineTimeline" style="display:flex;flex-direction:column;gap:14px;"></div>
+            </div>
+          </div>
+
+          <div class="session-dock">
+            <div style="flex:1;min-width:200px;">
+              <div id="onlineNoticeActive" class="notice" style="margin:0;"></div>
+              <div id="sessionDockSummary" class="hint">Waiting for actions...</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="small" id="dockPipelineBtn">Pipeline</button>
+              <button type="button" class="small" id="dockHandoffBtn">HANDOFF.md</button>
+              <button type="button" class="small" id="onlineDownloadProjectBtn" style="display:none;">Download .zip</button>
+              <button type="button" id="onlineStopBtn" style="display:none;border-color:rgba(251,73,52,0.5);color:#ffb4aa;">Stop Build</button>
+              <button type="button" class="primary small" id="cloneToNewBtn">+ New Build</button>
+            </div>
+          </div>
         </div>
-        <div class="row">
+      </section>
+
+      <!-- View 2: Orchestrator Kanban Board -->
+      <section class="view-pane" id="viewBoard">
+        <div class="board-subbar">
           <div>
-            <label for="onlineStrategySelect">Strategy</label>
-            <select id="onlineStrategySelect">
-              <option value="failover">Failover on Limit</option>
-              <option value="round_robin">Round-Robin</option>
+            <strong style="font-size:13.5px;">Builds Board</strong>
+            <span class="hint" id="boardSummaryText" style="margin-left:8px;">Loading builds across lanes...</span>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="small" id="boardRefreshBtn">Refresh</button>
+            <button type="button" class="primary small" id="boardNewTaskBtn">+ Task</button>
+          </div>
+        </div>
+        <div class="board-grid" id="boardGrid">
+          <div class="board-col">
+            <div class="board-col-head">
+              <span style="display:flex;align-items:center;gap:7px;"><span class="st-dot" style="background:var(--st-working);"></span> Working</span>
+              <span class="hint mono" id="colCountWorking">0</span>
+            </div>
+            <div class="board-col-list" id="colWorking"></div>
+          </div>
+          <div class="board-col">
+            <div class="board-col-head">
+              <span style="display:flex;align-items:center;gap:7px;"><span class="st-dot" style="background:var(--st-handoff);"></span> Handed off</span>
+              <span class="hint mono" id="colCountHandoff">0</span>
+            </div>
+            <div class="board-col-list" id="colHandoff"></div>
+          </div>
+          <div class="board-col">
+            <div class="board-col-head">
+              <span style="display:flex;align-items:center;gap:7px;"><span class="st-dot" style="background:var(--st-paused);"></span> Paused limits</span>
+              <span class="hint mono" id="colCountPaused">0</span>
+            </div>
+            <div class="board-col-list" id="colPaused"></div>
+          </div>
+          <div class="board-col">
+            <div class="board-col-head">
+              <span style="display:flex;align-items:center;gap:7px;"><span class="st-dot" style="background:var(--st-ready);"></span> Completed</span>
+              <span class="hint mono" id="colCountDone">0</span>
+            </div>
+            <div class="board-col-list" id="colDone"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Right Collapsible Inspector -->
+    <aside class="inspector" id="inspector">
+      <div class="inspector-head">
+        <div class="insp-tabs">
+          <button type="button" class="insp-tab active" data-itab="files">Files</button>
+          <button type="button" class="insp-tab" data-itab="handoff">Handoff</button>
+          <button type="button" class="insp-tab" data-itab="pipeline">Pipeline</button>
+          <button type="button" class="insp-tab" data-itab="usage">Usage</button>
+        </div>
+        <button type="button" class="icon-btn" id="closeInspectorBtn" title="Close Inspector">✕</button>
+      </div>
+
+      <!-- Inspector Tab: Files -->
+      <div class="insp-pane active" id="itab-files">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span class="hint" id="inspFileCountLabel">0 generated files</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="small" id="copyFileBtn">Copy</button>
+            <button type="button" class="small" id="inspDownloadZipBtn" style="display:none;">Download .zip</button>
+          </div>
+        </div>
+        <div class="file-list" id="onlineFileTree">
+          <div class="hint" style="padding:8px;">Select or run a build to inspect files.</div>
+        </div>
+        <div style="font-size:12px;color:var(--muted);" class="mono" id="onlineFilePathLabel">No file selected</div>
+        <pre class="code-block" id="onlineFileContent">Select a generated file above to inspect its contents.</pre>
+      </div>
+
+      <!-- Inspector Tab: HANDOFF.md -->
+      <div class="insp-pane" id="itab-handoff">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span class="hint">Shared state passed between AIs</span>
+          <button type="button" class="small" id="copyHandoffBtn">Copy</button>
+        </div>
+        <pre class="code-block" id="onlineHandoffView">No handoff brief generated yet. When an AI reaches HTTP 429 or completes its turn slot, Bean writes HANDOFF.md here automatically.</pre>
+      </div>
+
+      <!-- Inspector Tab: Pipeline -->
+      <div class="insp-pane" id="itab-pipeline">
+        <div id="hostedModelsSection" style="display:none;">
+          <label class="field-label">Hosted Free Models</label>
+          <div id="hostedModelList" style="display:flex;flex-direction:column;gap:6px;"></div>
+          <div style="height:1px;background:var(--border);margin:8px 0;"></div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span style="font-weight:600;font-size:13px;">Browser AI Pipeline</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="small" id="inspAddAiBtn">+ Add AI</button>
+            <button type="button" class="small" id="inspLoadMockBtn">Mock Demo</button>
+          </div>
+        </div>
+        <div class="hint" style="margin-top:-6px;">Ordered top-to-bottom. On HTTP 429/limit, Bean automatically hands off to the next enabled AI.</div>
+
+        <div id="onlineProviderList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <!-- Inspector Tab: Usage & Desktop -->
+      <div class="insp-pane" id="itab-usage">
+        <div class="conn-item" style="gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <strong style="font-size:13px;">Account &amp; Token Usage</strong>
+            <span class="nav-badge mono" id="storageBadge">Store: ...</span>
+          </div>
+          <div class="hint" id="usageAuthSummary">Zero-server-key mode: your own browser keys run builds.</div>
+          <div id="usageAuthButtons" style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="primary small" id="inspGoogleSignInBtn" style="display:none;">Sign in with Google</button>
+            <button type="button" class="small" id="inspSignOutBtn" style="display:none;">Sign out</button>
+          </div>
+        </div>
+
+        <div class="conn-item" id="quotaMeterBlock" style="display:none;gap:8px;">
+          <div style="display:flex;justify-content:space-between;font-size:12.5px;">
+            <span id="quotaDailyText">Today's Tokens: 0</span>
+            <span class="muted" id="quotaTotalText">Lifetime: 0</span>
+          </div>
+          <div class="quota-track" id="quotaTrackRow"><div class="quota-fill" id="quotaFillBar"></div></div>
+          <div>
+            <div class="hint" style="margin-bottom:5px;">Per-model breakdown:</div>
+            <div id="quotaByModelChips"></div>
+          </div>
+        </div>
+
+        <div class="conn-item" style="gap:8px;">
+          <strong style="font-size:13px;">Bean Windows Desktop App</strong>
+          <div class="hint">Need local shell tools (`pytest`, `npm`, git) or offline folder editing? Download the Windows executable launcher.</div>
+          <div class="hint mono" id="bundleMeta">Loading release info...</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a class="btn primary small" href="/download/bean.exe">Download Bean-Setup.exe</a>
+            <a class="btn small" href="/download/bean.zip">Source (.zip)</a>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Browser AI Connections & Pipeline Modal -->
+  <div id="onlineKeysModal" class="modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="onlineModalTitle">
+      <div class="modal-head">
+        <h2 id="onlineModalTitle">AI Pipeline &amp; Browser Keys</h2>
+        <button type="button" class="icon-btn" id="closeOnlineModalBtn" title="Close (Esc)">✕</button>
+      </div>
+      <div class="hint" style="margin-top:-6px;">
+        Add free-tier API keys (Gemini AI Studio, OpenRouter free models, Groq) or custom endpoints. Keys stay strictly in your browser's <code>localStorage</code> and are never saved on the server.
+      </div>
+
+      <div>
+        <label class="field-label">Configured Pipeline (<span id="oConnCount">0</span>)</label>
+        <div id="oModalConnList" style="display:flex;flex-direction:column;gap:6px;max-height:190px;overflow-y:auto;"></div>
+      </div>
+
+      <div style="height:1px;background:var(--border);"></div>
+
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+          <strong style="font-size:13.5px;">Add AI Connection</strong>
+          <button type="button" class="small" id="modalQuickMockBtn">Load 2 Mock AIs</button>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label class="field-label" for="oConnType">Provider</label>
+            <select id="oConnType">
+              <option value="gemini">Google Gemini (Free Tier)</option>
+              <option value="openrouter">OpenRouter (Free Models)</option>
+              <option value="groq">Groq (Free Llama / Qwen)</option>
+              <option value="claude">Anthropic Claude</option>
+              <option value="openai">OpenAI / ChatGPT</option>
+              <option value="opencode">OpenCode Zen</option>
+              <option value="custom">Custom OpenAI-Compatible URL</option>
+              <option value="mock">Mock (Local Limit Demo)</option>
             </select>
           </div>
           <div>
-            <label for="onlineStepsInput">Max Steps</label>
-            <input id="onlineStepsInput" type="number" min="1" max="50" value="25" />
+            <label class="field-label" for="oConnLabel">Display Name</label>
+            <input id="oConnLabel" type="text" placeholder="e.g. Gemini Free" />
           </div>
         </div>
 
-        <div class="field" id="hostedModelsSection" style="display:none;margin-top:12px;">
-          <label>Hosted Free AI Models</label>
-          <div id="hostedModelList" class="provider-list"></div>
-        </div>
-
-        <div class="field" id="byokPanel" style="margin-top:12px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px;">
-            <label style="margin:0;">Browser AI Pipeline</label>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="small" id="studioAddAiBtn">+ Add AI</button>
-              <button type="button" class="small" id="openOnlineKeysBtn">Manage Keys</button>
+        <div class="grid-2" style="margin-top:10px;">
+          <div>
+            <label class="field-label" for="oConnModel">Model ID</label>
+            <div style="display:flex;gap:6px;">
+              <input id="oConnModel" type="text" list="oConnModelsList" placeholder="Model identifier" />
+              <button type="button" class="small" id="oFetchModelsBtn">Fetch</button>
             </div>
+            <datalist id="oConnModelsList"></datalist>
           </div>
-          <div class="hint" style="margin:0 0 8px;">Free keys stay strictly in browser <code>localStorage</code>.</div>
-          <label id="byokOverrideRow" style="display:none;align-items:center;gap:8px;color:var(--text);cursor:pointer;margin-bottom:8px;">
-            <input type="checkbox" id="useByokCheck" style="width:auto;" />
-            <span>Override hosted models with my browser keys</span>
-          </label>
-          <div id="onlineProviderList" class="provider-list"></div>
-        </div>
-      </aside>
-
-      <!-- Main Stage: Composer + Telemetry + Tabbed Inspector -->
-      <main class="panel">
-        <div class="panel-header" style="margin-bottom:6px;">
-          <span class="panel-title">Task Composer</span>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="small" id="studioMockBtn">Mock Handoff Demo</button>
-            <button type="button" class="small" data-preset="Build a clean Python CLI task tracker with JSON storage and unit tests.">Python CLI</button>
-            <button type="button" class="small" data-preset="Build a responsive interactive calculator web app using HTML, CSS, and JavaScript.">Web App</button>
+          <div>
+            <label class="field-label" for="oConnSlots">Turns per Handoff Slot</label>
+            <input id="oConnSlots" type="number" min="1" max="15" value="4" />
           </div>
         </div>
 
-        <textarea id="onlineGoalInput" placeholder="Describe the project, scripts, or app you want the AI relay to build..."></textarea>
-
-        <div class="actions">
-          <button type="button" class="primary" id="onlineStartBtn">Build Online</button>
-          <button type="button" id="onlineStopBtn" style="display:none;border-color:var(--err);color:var(--err);">Stop Build</button>
-          <button type="button" id="onlineDownloadProjectBtn" style="display:none;">Download Built Project (.zip)</button>
-        </div>
-        <div id="onlineNotice" class="notice-box"></div>
-
-        <div class="stats-grid">
-          <div class="stat-box"><div class="stat-label">Status</div><div class="stat-val" id="oStatStatus">Idle</div></div>
-          <div class="stat-box"><div class="stat-label">Active AI</div><div class="stat-val" id="oStatActive">-</div></div>
-          <div class="stat-box"><div class="stat-label">Steps</div><div class="stat-val" id="oStatSteps">0 / 0</div></div>
-          <div class="stat-box"><div class="stat-label">Handoffs</div><div class="stat-val" id="oStatHandoffs">0</div></div>
-          <div class="stat-box"><div class="stat-label">Files</div><div class="stat-val" id="oStatFiles">0</div></div>
+        <div style="margin-top:10px;display:none;" id="oBaseUrlRow">
+          <label class="field-label" for="oConnBaseUrl">OpenAI-Compatible Base URL</label>
+          <input id="oConnBaseUrl" type="text" placeholder="https://api.example.com/v1" />
         </div>
 
-        <div class="tabs">
-          <button type="button" class="tab active" data-otab="relay">Relay Timeline</button>
-          <button type="button" class="tab" data-otab="files">Files & Code</button>
-          <button type="button" class="tab" data-otab="handoff">HANDOFF.md</button>
-          <button type="button" class="tab" data-otab="result">Final Output</button>
-        </div>
-
-        <div id="otab-relay" class="tab-pane active">
-          <div id="onlineTimeline" class="timeline">
-            <div class="hint">Select a previous session on the left, click <strong>Mock Handoff Demo</strong>, or enter a prompt and click <strong>Build Online</strong>.</div>
-          </div>
-        </div>
-
-        <div id="otab-files" class="tab-pane">
-          <div class="files-split">
-            <div id="onlineFileTree" class="file-list"><div class="hint" style="padding:8px;">No generated files yet.</div></div>
-            <div>
-              <div class="code-toolbar">
-                <span id="onlineFilePathLabel">No file selected</span>
-                <button type="button" class="small" id="copyFileBtn">Copy File</button>
-              </div>
-              <pre id="onlineFileContent">Select a generated file to preview its contents.</pre>
-            </div>
-          </div>
-        </div>
-
-        <div id="otab-handoff" class="tab-pane">
-          <div class="code-toolbar">
-            <span>HANDOFF.md snapshot</span>
-            <button type="button" class="small" id="copyHandoffBtn">Copy Brief</button>
-          </div>
-          <pre id="onlineHandoffView">No handoff brief generated yet.</pre>
-        </div>
-
-        <div id="otab-result" class="tab-pane">
-          <pre id="onlineFinalView">No completed output yet.</pre>
-        </div>
-      </main>
-    </section>
-
-    <!-- Desktop Executable Download Band -->
-    <section id="download" class="band">
-      <h2 class="section-title">Download Bean Desktop Executable</h2>
-      <p class="section-sub">Prefer running locally with shell command execution (pytest, npm builds), local <code>.env</code> key storage, and direct disk editing? Download the Windows executable launcher.</p>
-
-      <div class="download-grid">
-        <div class="info-card">
-          <h3>Windows Desktop App (.exe)</h3>
-          <p id="bundleMeta" style="margin-bottom:14px;">Loading package info...</p>
-          <div class="actions" style="margin-top:0;">
-            <a class="btn primary" href="/download/bean.exe">Download Bean (.exe)</a>
-            <a class="btn" href="/download/bean.zip">Source Package (.zip)</a>
-          </div>
-          <p class="hint" style="margin-top:10px;">
-            Double-click <code>Bean-Setup.exe</code> (or standalone <code>Bean-win-x64.exe</code> release) to set up Bean inside <code>%LOCALAPPDATA%\Bean</code> and open your local dashboard at <code>http://127.0.0.1:8000</code> automatically.
-          </p>
-
-          <table>
-            <thead>
-              <tr><th>Capability</th><th>Online Workbench</th><th>Desktop App (.exe)</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>Multi-AI limit handoff &amp; <code>HANDOFF.md</code></td><td>Yes</td><td>Yes</td></tr>
-              <tr><td>Google Sign-In / Hosted free pool</td><td>Yes (when configured)</td><td>Local <code>.env</code> keys</td></tr>
-              <tr><td>Project files &amp; downloads</td><td>In-browser + <code>.zip</code></td><td>Direct disk + CLI</td></tr>
-              <tr><td>Run shell tests / builds</td><td>Disabled (safety)</td><td>Enabled (toggleable)</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="info-card">
-          <h3>Build / Run from Source (macOS, Linux &amp; Developers)</h3>
-          <label>1. Install locally (Python 3.11+)</label>
-          <pre>python -m venv .venv
-# Windows PowerShell: .\.venv\Scripts\Activate.ps1
-# macOS / Linux:     source .venv/bin/activate
-pip install -e .</pre>
-          <div class="field">
-            <label>2. Launch Desktop Studio or CLI</label>
-            <pre>python -m bean.desktop
-# Or build standalone PyInstaller Windows .exe:
-python scripts/build_exe.py</pre>
-          </div>
+        <div style="margin-top:10px;" id="oKeyRow">
+          <label class="field-label" for="oConnKey">API Key (stored locally in browser)</label>
+          <input id="oConnKey" type="password" placeholder="Paste API key..." autocomplete="off" />
         </div>
       </div>
-    </section>
 
-    <section id="how-it-works" class="band">
-      <h2 class="section-title">How Multi-AI Relay Works</h2>
-      <p class="section-sub">Bean treats workspace files and <code>HANDOFF.md</code> as shared ground truth so any model can pick up exactly where another stopped.</p>
-      <div class="grid-3">
-        <div class="info-card">
-          <h3>1. Automatic Limit Detection</h3>
-          <p>Detects HTTP <code>429</code>, <code>402</code>, Anthropic credit limits, context overflows, and transient <code>503</code> spikes with cooldowns and automatic failover.</p>
-        </div>
-        <div class="info-card">
-          <h3>2. Structured <code>HANDOFF.md</code></h3>
-          <p>Captures the original prompt, generated file tree, recent command outputs, and previous AI notes so model #2 continues seamlessly.</p>
-        </div>
-        <div class="info-card">
-          <h3>3. Zero-Server-Key BYOK + Token Stats</h3>
-          <p>Paste your own free Gemini, OpenRouter, or Groq keys (kept strictly in browser <code>localStorage</code>) and optionally sign in with Google to save builds privately and track per-model token counts.</p>
-        </div>
+      <div id="oModalMsg" class="notice"></div>
+
+      <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;">
+        <button type="button" id="oTestBtn">Test Key</button>
+        <button type="button" class="primary" id="oAddConnBtn">Add to Pipeline</button>
       </div>
-    </section>
-
-    <footer>
-      Bean Multi-AI Orchestrator · Developer Workbench &amp; Windows Executable Launcher
-    </footer>
+    </div>
   </div>
 
-  <!-- Browser-Only Connections Modal -->
-  <div id="onlineKeysModal" class="modal-backdrop">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="onlineModalTitle">
-      <h2>
-        <span id="onlineModalTitle">Browser AI Connections</span>
-        <button type="button" class="small" id="closeOnlineModalBtn">Close</button>
-      </h2>
-      <p class="hint" style="margin-bottom:12px;">
-        Keys added here stay in your browser's <code>localStorage</code> and are never stored on the server. Click outside or press <code>Esc</code> to close.
-      </p>
-
-      <div class="field">
-        <label>Your Connections (<span id="oConnCount">0</span>)</label>
-        <div id="oModalConnList" class="provider-list"></div>
+  <!-- How Multi-AI Handoff Works Modal -->
+  <div id="howModal" class="modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" style="width:min(520px, 100%);">
+      <div class="modal-head">
+        <h2>How Multi-AI Handoff Works</h2>
+        <button type="button" class="icon-btn" id="closeHowModalBtn">✕</button>
       </div>
-
-      <hr class="divider" />
-
-      <h3 style="font-size:14px;margin:0 0 8px;">Add AI Connection</h3>
-      <div class="row">
-        <div>
-          <label for="oConnType">Provider Format</label>
-          <select id="oConnType">
-            <option value="gemini">Google Gemini</option>
-            <option value="claude">Anthropic Claude</option>
-            <option value="openai">OpenAI / ChatGPT</option>
-            <option value="openrouter">OpenRouter</option>
-            <option value="opencode">OpenCode Zen</option>
-            <option value="custom">Custom OpenAI-Compatible URL</option>
-            <option value="mock">Mock (Local Test)</option>
-          </select>
-        </div>
-        <div>
-          <label for="oConnLabel">Label</label>
-          <input id="oConnLabel" type="text" placeholder="e.g. Gemini Primary" />
-        </div>
+      <div style="display:flex;flex-direction:column;gap:10px;font-size:13px;color:var(--muted);line-height:1.5;">
+        <div><strong style="color:var(--text);">1. Sequential Relay Pipeline:</strong> Add two or more AI models (free Gemini, OpenRouter, Groq, or Mock). AI #1 works on your project until it finishes, completes its turn slot, or hits an HTTP <code>429</code> / quota limit.</div>
+        <div><strong style="color:var(--text);">2. Live HANDOFF.md Snapshot:</strong> Bean automatically compiles your original goal, the file tree created so far, recent tool actions, and AI #1's last response into <code>HANDOFF.md</code>.</div>
+        <div><strong style="color:var(--text);">3. Zero Lost Context:</strong> AI #2 picks up from <code>HANDOFF.md</code> and keeps editing the exact same workspace files—no restarting from scratch.</div>
+        <div><strong style="color:var(--text);">4. Private Browser Keys + Google Stats:</strong> Your API keys never leave your browser's <code>localStorage</code>. Sign in with Google optionally to save your builds privately in Supabase and track per-model tokens.</div>
       </div>
-
-      <div class="row">
-        <div>
-          <label for="oConnModel">Model ID</label>
-          <div style="display:flex;gap:6px;">
-            <input id="oConnModel" type="text" list="oConnModelsList" placeholder="Enter or fetch model ID" />
-            <button type="button" class="small" id="oFetchModelsBtn">Fetch</button>
-          </div>
-          <datalist id="oConnModelsList"></datalist>
-        </div>
-        <div>
-          <label for="oConnSlots">Turns per Slot</label>
-          <input id="oConnSlots" type="number" min="1" max="15" value="4" />
-        </div>
-      </div>
-
-      <div class="field" id="oBaseUrlRow" style="display:none;">
-        <label for="oConnBaseUrl">Base URL</label>
-        <input id="oConnBaseUrl" type="text" placeholder="https://api.example.com/v1" />
-      </div>
-
-      <div class="field" id="oKeyRow">
-        <label for="oConnKey">API Key</label>
-        <input id="oConnKey" type="password" placeholder="Paste your API key" autocomplete="off" />
-      </div>
-
-      <div id="oModalMsg" class="notice-box" style="margin-top:10px;"></div>
-      <div class="hint" style="margin-top:8px;">Note: <strong>Test Key</strong> only tests your key—click <strong>Add Connection</strong> to save this AI into your pipeline.</div>
-      <div class="actions">
-        <button type="button" id="oTestBtn">Test Key</button>
-        <button type="button" class="primary" id="oAddConnBtn">Add Connection</button>
+      <div style="display:flex;justify-content:flex-end;">
+        <button type="button" class="primary" id="howGotItBtn">Got it</button>
       </div>
     </div>
   </div>
 
   <script>
     const STORAGE_KEY = "bean_online_connections_v1";
+    const SHELL_PREF_KEY = "bean_shell_collapsed_v1";
+
     let connections = [];
     let providerDefaults = {};
     let hostedModels = [];
@@ -818,10 +1649,22 @@ python scripts/build_exe.py</pre>
     let currentSession = null;
     let currentUser = null;
     let currentQuota = null;
+
+    let recentRuns = [];
     let currentSessionId = "";
+    let currentRunData = null;
     let currentRunMode = "byok";
     let stepLoopActive = false;
     let stopRequested = false;
+    let currentView = "session"; // "session" | "board"
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
 
     function authHeaders() {
       const token = currentSession?.access_token;
@@ -848,17 +1691,24 @@ python scripts/build_exe.py</pre>
       return data;
     }
 
-    function escapeHtml(str) {
-      return String(str || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
+    function showNotice(msg, kind = "info") {
+      for (const id of ["onlineNoticeEmpty", "onlineNoticeActive"]) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        el.className = "notice";
+        if (!msg) {
+          el.textContent = "";
+        } else {
+          el.classList.add("show", kind);
+          el.textContent = msg;
+        }
+      }
     }
 
     function showBox(id, msg, kind = "info") {
       const el = document.getElementById(id);
       if (!el) return;
-      el.className = "notice-box";
+      el.className = "notice";
       if (!msg) {
         el.textContent = "";
         return;
@@ -899,98 +1749,196 @@ python scripts/build_exe.py</pre>
       return `${k.slice(0, 4)}...${k.slice(-4)}`;
     }
 
-    function statusMeta(c) {
-      if (c.name === "mock") return { cls: "ok", text: "mock", tip: "Mock test provider" };
-      if (!c.api_key) return { cls: "err", text: "no key", tip: "Missing API key" };
-      if (c.check_status === "passed") return { cls: "ok", text: "ready", tip: c.check_message || "Verified" };
-      if (c.check_status === "failed") return { cls: "err", text: "failed", tip: c.check_message || "Failed test" };
-      return { cls: "warn", text: "untested", tip: "Not tested yet" };
+    function connStatusMeta(c) {
+      if (c.name === "mock") return { cls: "ready", text: "mock", tip: "Mock limit-handoff test model" };
+      if (!c.api_key) return { cls: "failed", text: "no key", tip: "Missing API key" };
+      if (c.check_status === "passed") return { cls: "ready", text: "ready", tip: c.check_message || "Verified" };
+      if (c.check_status === "failed") return { cls: "failed", text: "failed", tip: c.check_message || "Connection test failed" };
+      return { cls: "paused", text: "untested", tip: "Not tested yet" };
     }
 
-    function dotClassForStatus(status) {
-      const s = String(status || "").toLowerCase();
-      if (s === "completed") return "ok";
-      if (s === "running") return "info";
-      if (s.includes("paused")) return "warn";
-      if (s === "failed" || s === "error") return "err";
-      return "";
-    }
-
-    function renderAllConnections() {
-      renderPipeline();
-      renderModalList();
-    }
-
-    function renderPipeline() {
-      const list = document.getElementById("onlineProviderList");
-      if (!connections.length) {
-        list.innerHTML = '<div class="hint" style="padding:8px;border:1px dashed var(--border);border-radius:8px;">No browser AI keys added yet. Click <strong>+ Add AI</strong> (free Gemini/OpenRouter/Groq) or <strong>Mock Handoff Demo</strong>.</div>';
-        return;
+    /* Shell Panels & View Routing */
+    function setInspectorOpen(open, tabName = null) {
+      const shell = document.getElementById("appShell");
+      if (open) {
+        shell.classList.remove("inspector-closed");
+        shell.classList.add("inspector-open-mobile");
+      } else {
+        shell.classList.add("inspector-closed");
+        shell.classList.remove("inspector-open-mobile");
       }
-      list.innerHTML = connections.map((c, idx) => {
-        const st = statusMeta(c);
-        const disp = c.label || c.name;
-        return `
-          <div class="provider-item">
-            <div class="provider-top">
-              <div class="provider-name">
-                <input type="checkbox" ${c.enabled ? "checked" : ""} onchange="oToggle(${idx}, this.checked)" style="width:auto;" />
-                <span>${escapeHtml(disp)}</span>
-                <span class="dot ${st.cls}" title="${escapeHtml(st.tip)}"></span>
-              </div>
-              <div class="provider-controls">
-                <button type="button" class="small" onclick="oMove(${idx}, -1)" ${idx === 0 ? "disabled" : ""}>↑</button>
-                <button type="button" class="small" onclick="oMove(${idx}, 1)" ${idx === connections.length - 1 ? "disabled" : ""}>↓</button>
-                <button type="button" class="small" onclick="oDelete(${idx})">×</button>
-              </div>
-            </div>
-            <div class="provider-sub">
-              <input type="text" value="${escapeHtml(c.model)}" onchange="oModel(${idx}, this.value)" title="Model ID" />
-              <input type="number" min="1" max="15" value="${c.max_turns_per_slot}" onchange="oSlot(${idx}, this.value)" title="Turns per slot" />
-            </div>
-          </div>
-        `;
-      }).join("");
+      if (tabName) activateInspectorTab(tabName);
     }
 
-    function renderModalList() {
-      const list = document.getElementById("oModalConnList");
-      document.getElementById("oConnCount").textContent = String(connections.length);
-      if (!connections.length) {
-        list.innerHTML = '<div class="hint">No connections in your browser yet.</div>';
-        return;
-      }
-      list.innerHTML = "";
-      connections.forEach((c, idx) => {
-        const st = statusMeta(c);
-        const item = document.createElement("div");
-        item.className = "provider-item";
-        const keyStr = c.name === "mock" ? "local mock" : maskKey(c.api_key);
-        item.innerHTML = `
-          <div class="provider-top">
-            <div class="provider-name">
-              <span class="dot ${st.cls}" title="${escapeHtml(st.tip)}"></span>
-              <span>${escapeHtml(c.label || c.name)}</span>
-              <span class="hint">(${escapeHtml(c.name)} · ${escapeHtml(c.model)} · ${escapeHtml(keyStr)} · ${escapeHtml(st.text)})</span>
-            </div>
-            <div class="provider-controls">
-              <button type="button" class="small" data-ot>Test</button>
-              <button type="button" class="small" data-od style="color:var(--err);">Remove</button>
-            </div>
-          </div>
-        `;
-        item.querySelector("[data-ot]").addEventListener("click", () => testConnIndex(idx));
-        item.querySelector("[data-od]").addEventListener("click", () => window.oDelete(idx));
-        list.appendChild(item);
+    function activateInspectorTab(name) {
+      document.querySelectorAll(".insp-tab").forEach((b) => {
+        b.classList.toggle("active", b.dataset.itab === name);
+      });
+      document.querySelectorAll(".insp-pane").forEach((p) => {
+        p.classList.toggle("active", p.id === `itab-${name}`);
       });
     }
 
-    window.oToggle = (idx, v) => { connections[idx].enabled = v; saveConnections(); };
+    function switchView(viewName) {
+      currentView = viewName;
+      document.getElementById("viewSession").classList.toggle("active", viewName === "session");
+      document.getElementById("viewBoard").classList.toggle("active", viewName === "board");
+      document.getElementById("viewTabSession").classList.toggle("active", viewName === "session");
+      document.getElementById("viewTabBoard").classList.toggle("active", viewName === "board");
+      document.getElementById("navBoardBtn").classList.toggle("active", viewName === "board");
+      document.getElementById("navNewBuildBtn").classList.toggle("active", viewName === "session" && !currentSessionId);
+      updateTopbarHeader();
+      closeMobileMenus();
+    }
+
+    function closeMobileMenus() {
+      const shell = document.getElementById("appShell");
+      shell.classList.remove("sidebar-mobile-open");
+      if (shell.classList.contains("inspector-closed")) {
+        shell.classList.remove("inspector-open-mobile");
+      }
+    }
+
+    function updateTopbarHeader() {
+      const titleEl = document.getElementById("topbarTitle");
+      const dotEl = document.getElementById("topbarStatusDot");
+      const textEl = document.getElementById("topbarStatusText");
+      const chipEl = document.getElementById("topbarStatusChip");
+
+      if (currentView === "board") {
+        titleEl.textContent = "Builds Board";
+        dotEl.className = "st-dot ready";
+        textEl.textContent = `${recentRuns.length} saved`;
+        chipEl.style.display = "inline-flex";
+        return;
+      }
+
+      if (!currentSessionId || !currentRunData) {
+        titleEl.textContent = "New Build";
+        dotEl.className = "st-dot";
+        const en = connections.filter((c) => c.enabled);
+        textEl.textContent = en.length ? `${en.length} AI${en.length === 1 ? "" : "s"} ready` : "Zero-server-key mode";
+        return;
+      }
+
+      const s = currentRunData.state || {};
+      const running = Boolean(currentRunData.running) && !stopRequested;
+      const goalTxt = String(currentRunData.goal || s.goal || currentSessionId).replace(/\s+/g, " ");
+      titleEl.textContent = goalTxt;
+      const hCount = (s.handoffs || []).length;
+      const status = running ? "running" : String(s.status || currentRunData.status || "idle");
+
+      if (running) {
+        dotEl.className = "st-spinner";
+        textEl.textContent = hCount ? `Working · ${hCount} handoff${hCount > 1 ? "s" : ""}` : "Working...";
+      } else if (status === "completed") {
+        dotEl.className = "st-dot ready";
+        textEl.textContent = hCount ? `Completed · ${hCount} handoff` : "Completed";
+      } else if (status === "paused_limits") {
+        dotEl.className = "st-dot paused";
+        textEl.textContent = "Paused limits";
+      } else if (status === "failed" || status === "error") {
+        dotEl.className = "st-dot failed";
+        textEl.textContent = "Failed";
+      } else {
+        dotEl.className = "st-dot";
+        textEl.textContent = status;
+      }
+    }
+
+    /* Pipeline & Connection Rendering */
+    function renderPipelineUi() {
+      const enabled = connections.filter((c) => c.enabled);
+      const allMock = enabled.length > 0 && enabled.every((c) => c.name === "mock");
+      document.getElementById("navAiCount").textContent = !enabled.length
+        ? "0 keys"
+        : allMock
+        ? `Mock ×${enabled.length}`
+        : `${enabled.length} AI${enabled.length > 1 ? "s" : ""}`;
+
+      const pipeDot = document.getElementById("composerPipeDot");
+      const pipeLbl = document.getElementById("composerPipeLabel");
+      if (!enabled.length) {
+        pipeDot.className = "st-dot paused";
+        pipeLbl.textContent = "Pipeline: + Add AI";
+      } else if (allMock) {
+        pipeDot.className = "st-dot ready";
+        pipeLbl.textContent = `Pipeline: Mock Demo (×${enabled.length})`;
+      } else {
+        pipeDot.className = enabled.every((c) => connStatusMeta(c).cls === "ready") ? "st-dot ready" : "st-dot paused";
+        pipeLbl.textContent = "Pipeline: " + enabled.slice(0, 2).map((c) => c.label || c.name).join(" → ") + (enabled.length > 2 ? ` +${enabled.length - 2}` : "");
+      }
+
+      // Inspector Pipeline list
+      const list = document.getElementById("onlineProviderList");
+      if (!connections.length) {
+        list.innerHTML = '<div class="hint" style="padding:10px;border:1px dashed var(--border);border-radius:8px;">No browser keys yet. Click <strong>+ Add AI</strong> (free Gemini, OpenRouter, Groq) or <strong>Mock Demo</strong>.</div>';
+      } else {
+        list.innerHTML = connections.map((c, idx) => {
+          const st = connStatusMeta(c);
+          const disp = c.label || c.name;
+          return `
+            <div class="conn-item">
+              <div class="conn-top">
+                <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:12.5px;font-weight:500;">
+                  <input type="checkbox" ${c.enabled ? "checked" : ""} onchange="oToggle(${idx}, this.checked)" style="width:auto;" />
+                  <span class="st-dot ${st.cls}" title="${escapeHtml(st.tip)}"></span>
+                  <span>${escapeHtml(disp)}</span>
+                </label>
+                <div style="display:flex;gap:3px;">
+                  <button type="button" class="small" onclick="oMove(${idx}, -1)" ${idx === 0 ? "disabled" : ""} title="Move up">↑</button>
+                  <button type="button" class="small" onclick="oMove(${idx}, 1)" ${idx === connections.length - 1 ? "disabled" : ""} title="Move down">↓</button>
+                  <button type="button" class="small" onclick="oDelete(${idx})" title="Remove">×</button>
+                </div>
+              </div>
+              <div class="conn-sub">
+                <input type="text" value="${escapeHtml(c.model)}" onchange="oModel(${idx}, this.value)" title="Model ID" />
+                <input type="number" min="1" max="15" value="${c.max_turns_per_slot}" onchange="oSlot(${idx}, this.value)" title="Turns per handoff slot" />
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      // Modal Connections list
+      const mList = document.getElementById("oModalConnList");
+      document.getElementById("oConnCount").textContent = String(connections.length);
+      if (!connections.length) {
+        mList.innerHTML = '<div class="hint">No connections saved in your browser yet.</div>';
+      } else {
+        mList.innerHTML = "";
+        connections.forEach((c, idx) => {
+          const st = connStatusMeta(c);
+          const item = document.createElement("div");
+          item.className = "conn-item";
+          const keyStr = c.name === "mock" ? "local demo" : maskKey(c.api_key);
+          item.innerHTML = `
+            <div class="conn-top">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                <span class="st-dot ${st.cls}" title="${escapeHtml(st.tip)}"></span>
+                <span style="font-size:13px;font-weight:500;">${escapeHtml(c.label || c.name)}</span>
+                <span class="hint mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(c.model)} · ${escapeHtml(keyStr)}</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-shrink:0;">
+                <button type="button" class="small" data-ot>Test</button>
+                <button type="button" class="small" data-od style="color:#ff9e96;">Remove</button>
+              </div>
+            </div>
+          `;
+          item.querySelector("[data-ot]").addEventListener("click", () => testConnIndex(idx));
+          item.querySelector("[data-od]").addEventListener("click", () => window.oDelete(idx));
+          mList.appendChild(item);
+        });
+      }
+      updateTopbarHeader();
+    }
+
+    window.oToggle = (idx, v) => { connections[idx].enabled = v; saveConnections(); renderPipelineUi(); };
     window.oModel = (idx, v) => {
       connections[idx].model = v.trim();
       connections[idx].check_status = "untested";
       saveConnections();
-      renderAllConnections();
+      renderPipelineUi();
     };
     window.oSlot = (idx, v) => { connections[idx].max_turns_per_slot = Number(v) || 4; saveConnections(); };
     window.oMove = (idx, dir) => {
@@ -998,13 +1946,31 @@ python scripts/build_exe.py</pre>
       if (t < 0 || t >= connections.length) return;
       [connections[idx], connections[t]] = [connections[t], connections[idx]];
       saveConnections();
-      renderAllConnections();
+      renderPipelineUi();
     };
     window.oDelete = (idx) => {
       connections.splice(idx, 1);
       saveConnections();
-      renderAllConnections();
+      renderPipelineUi();
     };
+
+    function providerPayloadParts(uiType) {
+      if (uiType === "groq") {
+        return { name: "custom", base_url: "https://api.groq.com/openai/v1", default_model: "llama-3.3-70b-versatile", default_label: "Groq Free" };
+      }
+      const meta = providerDefaults[uiType] || {};
+      return { name: uiType, base_url: null, default_model: meta.default_model || "", default_label: "" };
+    }
+
+    function syncConnType() {
+      const uiType = document.getElementById("oConnType").value;
+      const parts = providerPayloadParts(uiType);
+      document.getElementById("oConnModel").value = parts.default_model;
+      document.getElementById("oBaseUrlRow").style.display = uiType === "custom" ? "block" : "none";
+      document.getElementById("oKeyRow").style.display = uiType === "mock" ? "none" : "block";
+      if (parts.base_url) document.getElementById("oConnBaseUrl").value = parts.base_url;
+      else if (uiType !== "custom") document.getElementById("oConnBaseUrl").value = "";
+    }
 
     async function testConnIndex(idx) {
       const c = connections[idx];
@@ -1017,57 +1983,57 @@ python scripts/build_exe.py</pre>
         c.check_status = res.ok ? "passed" : "failed";
         c.check_message = res.message;
         saveConnections();
-        renderAllConnections();
+        renderPipelineUi();
         showBox("oModalMsg", `${c.label || c.name}: ${res.ok ? "PASS" : "FAIL"} — ${res.message}`, res.ok ? "ok" : "err");
       } catch (err) {
         c.check_status = "failed";
         c.check_message = err.message;
         saveConnections();
-        renderAllConnections();
+        renderPipelineUi();
         showBox("oModalMsg", `${c.label || c.name}: FAIL — ${err.message}`, "err");
       }
     }
 
-    function syncConnType() {
-      const t = document.getElementById("oConnType").value;
-      const meta = providerDefaults[t] || {};
-      document.getElementById("oConnModel").value = meta.default_model || "";
-      document.getElementById("oBaseUrlRow").style.display = t === "custom" ? "block" : "none";
-      document.getElementById("oKeyRow").style.display = t === "mock" ? "none" : "block";
-    }
-
-    function loadMockDemo() {
-      document.getElementById("onlineGoalInput").value = "Build a starter Python greeting app with a README.";
+    function loadMockDemo(startGoalToo = true) {
       connections = [
         { id: "mock_1", label: "Mock AI #1 (Hits 429)", name: "mock", model: "mock-limit-demo", api_key: "", enabled: true, max_turns_per_slot: 4 },
         { id: "mock_2", label: "Mock AI #2 (Continues)", name: "mock", model: "mock-project-builder", api_key: "", enabled: true, max_turns_per_slot: 4 },
       ];
       saveConnections();
-      renderAllConnections();
       document.getElementById("useByokCheck").checked = true;
-      showBox("onlineNotice", "Loaded 2 mock AIs (no login needed). Click Build Online!", "ok");
+      renderPipelineUi();
+      if (startGoalToo) {
+        currentSessionId = "";
+        currentRunData = null;
+        document.getElementById("emptySessionState").style.display = "flex";
+        document.getElementById("activeSessionState").classList.remove("active");
+        switchView("session");
+        document.getElementById("onlineGoalInput").value = "Build a starter Python greeting app with a README.";
+        document.getElementById("onlineGoalInput").focus();
+      }
+      showNotice("Loaded 2 simulated AIs (Mock AI #1 → HTTP 429 → Mock AI #2). Click Build to watch the handoff!", "ok");
     }
 
     function renderHostedModels() {
       const sec = document.getElementById("hostedModelsSection");
-      const overrideRow = document.getElementById("byokOverrideRow");
+      const pill = document.getElementById("composerHostedPill");
       const list = document.getElementById("hostedModelList");
       if (!hostedModels.length) {
         sec.style.display = "none";
-        overrideRow.style.display = "none";
+        pill.style.display = "none";
         list.innerHTML = "";
         return;
       }
       sec.style.display = "block";
-      overrideRow.style.display = "flex";
+      pill.style.display = "inline-flex";
       list.innerHTML = hostedModels.map((m) => `
-        <div class="hosted-pill">
-          <label>
+        <label class="conn-item" style="flex-direction:row;align-items:center;justify-content:space-between;cursor:pointer;">
+          <span style="display:flex;align-items:center;gap:8px;font-size:12.5px;">
             <input type="checkbox" class="hosted-chk" value="${escapeHtml(m.id)}" checked style="width:auto;" />
             <span>${escapeHtml(m.label)}</span>
-          </label>
-          <span class="hint" style="margin:0;">${escapeHtml(m.model)} · ${escapeHtml(String(m.token_multiplier || 1))}x tok</span>
-        </div>
+          </span>
+          <span class="hint mono">${escapeHtml(m.model)}</span>
+        </label>
       `).join("");
     }
 
@@ -1075,45 +2041,52 @@ python scripts/build_exe.py</pre>
       const hasHosted = hostedModels.length > 0;
       const signedIn = Boolean(currentUser && currentSession?.access_token);
       const authReady = Boolean(siteInfoData?.auth_enabled && supabaseClient);
-      const badge = document.getElementById("storageBadge")?.outerHTML || '<span id="storageBadge" class="tool-chip" style="margin-left:6px;">Store: checking...</span>';
-      const navUser = document.getElementById("navUserBadge");
-      const navIn = document.getElementById("navGoogleSignInBtn");
-      const navOut = document.getElementById("navSignOutBtn");
-      const stIn = document.getElementById("studioGoogleSignInBtn");
-      const stOut = document.getElementById("studioSignOutBtn");
-      const statusLine = document.getElementById("authStatusLine");
+
+      const sbAvatar = document.getElementById("sbUserAvatar");
+      const sbName = document.getElementById("sbAccountName");
+      const sbSub = document.getElementById("sbAccountSub");
+      const sbSignOut = document.getElementById("sidebarSignOutBtn");
+      const emptySignWrap = document.getElementById("emptySignInWrap");
+
+      const usageSummary = document.getElementById("usageAuthSummary");
+      const inspIn = document.getElementById("inspGoogleSignInBtn");
+      const inspOut = document.getElementById("inspSignOutBtn");
       const meterBlock = document.getElementById("quotaMeterBlock");
       const trackRow = document.getElementById("quotaTrackRow");
 
       if (signedIn) {
         const label = currentUser.email || currentUser.name || "Google User";
-        navUser.textContent = label;
-        navUser.style.display = "inline-block";
-        navIn.style.display = "none";
-        navOut.style.display = "inline-flex";
-        stIn.style.display = "none";
-        stOut.style.display = "inline-flex";
-        statusLine.innerHTML = hasHosted
-          ? `Signed in as <strong>${escapeHtml(label)}</strong> · Token usage tracks exact model tokens consumed. ${badge}`
-          : `Signed in as <strong>${escapeHtml(label)}</strong> · Builds saved privately &amp; per-model token usage tracked (runs on your browser keys). ${badge}`;
-        meterBlock.style.display = "block";
-      } else if (!authReady) {
-        navUser.style.display = "none";
-        navIn.style.display = "none";
-        navOut.style.display = "none";
-        stIn.style.display = "none";
-        stOut.style.display = "none";
-        statusLine.innerHTML = `<strong>Zero-Server-Key Mode:</strong> Your free AI keys stay strictly in browser <code>localStorage</code>. Click <strong>Run Mock Handoff Demo</strong> or <strong>+ Add AI</strong> to build. ${badge}`;
+        const tokToday = Number(currentQuota?.daily_tokens_used || 0);
+        sbAvatar.textContent = label.charAt(0).toUpperCase();
+        sbName.textContent = label;
+        sbSub.textContent = `${tokToday.toLocaleString()} tok today`;
+        sbSignOut.style.display = "inline-grid";
+        emptySignWrap.style.display = "none";
+        usageSummary.innerHTML = `Signed in as <strong>${escapeHtml(label)}</strong> · Sessions save privately and per-model tokens are logged.`;
+        inspIn.style.display = "none";
+        inspOut.style.display = "inline-flex";
+        meterBlock.style.display = "flex";
+      } else if (authReady) {
+        sbAvatar.textContent = "G";
+        sbName.textContent = "Sign in with Google";
+        sbSub.textContent = hasHosted ? "Free hosted pool" : "Save runs & tokens";
+        sbSignOut.style.display = "none";
+        emptySignWrap.style.display = "inline";
+        usageSummary.textContent = hasHosted
+          ? "Sign in with Google to use free hosted backend models or track token counts."
+          : "Sign in with Google (optional) to save builds privately and record per-model tokens.";
+        inspIn.style.display = "inline-flex";
+        inspOut.style.display = "none";
         meterBlock.style.display = "none";
       } else {
-        navUser.style.display = "none";
-        navIn.style.display = "inline-flex";
-        navOut.style.display = "none";
-        stIn.style.display = "inline-flex";
-        stOut.style.display = "none";
-        statusLine.innerHTML = hasHosted
-          ? `<strong>Sign in with Google</strong> to use free hosted AI models without managing any API keys. ${badge}`
-          : `<strong>Browser Keys Mode:</strong> Add free Gemini/OpenRouter/Groq keys below, or optionally <strong>Sign in with Google</strong> to save builds &amp; track per-model token counts. ${badge}`;
+        sbAvatar.textContent = "B";
+        sbName.textContent = "Browser keys mode";
+        sbSub.textContent = `${siteInfoData?.storage_backend || "local"} store`;
+        sbSignOut.style.display = "none";
+        emptySignWrap.style.display = "none";
+        usageSummary.textContent = "Zero-server-key mode active. Your free keys stay in browser localStorage.";
+        inspIn.style.display = "none";
+        inspOut.style.display = "none";
         meterBlock.style.display = "none";
       }
 
@@ -1125,23 +2098,19 @@ python scripts/build_exe.py</pre>
         const pct = Math.min(100, Math.round((used / limit) * 100));
         if (hasHosted) {
           trackRow.style.display = "block";
-          document.getElementById("quotaDailyText").textContent =
-            `Today's Usage: ${used.toLocaleString()} / ${limit.toLocaleString()} tokens (${rem.toLocaleString()} left)`;
-          document.getElementById("quotaTotalText").textContent =
-            `Lifetime: ${total.toLocaleString()} tokens`;
+          document.getElementById("quotaDailyText").textContent = `Today: ${used.toLocaleString()} / ${limit.toLocaleString()} (${rem.toLocaleString()} left)`;
+          document.getElementById("quotaTotalText").textContent = `Lifetime: ${total.toLocaleString()}`;
           document.getElementById("quotaFillBar").style.width = `${pct}%`;
         } else {
           trackRow.style.display = "none";
-          document.getElementById("quotaDailyText").textContent =
-            `Today's Tokens: ${used.toLocaleString()}`;
-          document.getElementById("quotaTotalText").textContent =
-            `Lifetime Tokens: ${total.toLocaleString()}`;
+          document.getElementById("quotaDailyText").textContent = `Today's Tokens: ${used.toLocaleString()}`;
+          document.getElementById("quotaTotalText").textContent = `Lifetime: ${total.toLocaleString()}`;
         }
         const byModel = currentQuota.usage_by_model || {};
         const chipsHtml = Object.entries(byModel)
-          .map(([mk, st]) => `<span class="tool-chip">${escapeHtml(mk)}: ${Number(st.total_tokens || 0).toLocaleString()} tok</span>`)
+          .map(([mk, st]) => `<span class="usage-chip">${escapeHtml(mk)}: ${Number(st.total_tokens || 0).toLocaleString()}</span>`)
           .join("");
-        document.getElementById("quotaByModelChips").innerHTML = chipsHtml || '<span class="hint" style="margin:0;">Run a build while signed in to record per-model token counts.</span>';
+        document.getElementById("quotaByModelChips").innerHTML = chipsHtml || '<span class="hint">Run a build while signed in to log per-model tokens.</span>';
       }
     }
 
@@ -1157,7 +2126,7 @@ python scripts/build_exe.py</pre>
         currentUser = me.authenticated ? me.user : null;
         currentQuota = me.authenticated ? me.quota : null;
       } catch {
-        // Ignore transient auth check errors.
+        // Ignore transient verification hiccups.
       }
       renderAuthAndQuota();
     }
@@ -1168,7 +2137,7 @@ python scripts/build_exe.py</pre>
         provider: "google",
         options: { redirectTo: window.location.origin + window.location.pathname },
       });
-      if (error) showBox("onlineNotice", `Google sign-in error: ${error.message}`, "err");
+      if (error) showNotice(`Google sign-in error: ${error.message}`, "err");
     }
 
     async function signOutGoogle() {
@@ -1180,65 +2149,593 @@ python scripts/build_exe.py</pre>
       await refreshRecentRuns();
     }
 
-    document.getElementById("navGoogleSignInBtn").onclick = signInWithGoogle;
-    document.getElementById("studioGoogleSignInBtn").onclick = signInWithGoogle;
-    document.getElementById("navSignOutBtn").onclick = signOutGoogle;
-    document.getElementById("studioSignOutBtn").onclick = signOutGoogle;
-
-    document.getElementById("studioMockBtn").onclick = loadMockDemo;
-    document.getElementById("heroDemoBtn").onclick = () => {
-      loadMockDemo();
-      document.getElementById("studio").scrollIntoView({ behavior: "smooth" });
-    };
-
-    document.getElementById("newBuildBtn").onclick = () => {
-      currentSessionId = "";
-      stopRequested = true;
-      document.getElementById("onlineGoalInput").value = "";
-      document.getElementById("oStatStatus").textContent = "Idle";
-      document.getElementById("oStatActive").textContent = "-";
-      document.getElementById("oStatSteps").textContent = "0 / 0";
-      document.getElementById("oStatHandoffs").textContent = "0";
-      document.getElementById("oStatFiles").textContent = "0";
-      document.getElementById("onlineDownloadProjectBtn").style.display = "none";
-      document.getElementById("onlineTimeline").innerHTML = '<div class="hint">Enter a prompt or click Mock Handoff Demo, then click Build Online.</div>';
-      document.getElementById("onlineFileTree").innerHTML = '<div class="hint" style="padding:8px;">No generated files yet.</div>';
-      document.getElementById("onlineFilePathLabel").textContent = "No file selected";
-      document.getElementById("onlineFileContent").textContent = "Select a generated file to preview its contents.";
-      document.getElementById("onlineHandoffView").textContent = "No handoff brief generated yet.";
-      document.getElementById("onlineFinalView").textContent = "No completed output yet.";
-      showBox("onlineNotice", "");
-      document.querySelectorAll(".session-item").forEach((el) => el.classList.remove("active"));
-      document.getElementById("onlineGoalInput").focus();
-    };
-
-    // Modal controls
-    const modal = document.getElementById("onlineKeysModal");
-    function openModal(initialMsg = "", initialKind = "info") {
-      showBox("oModalMsg", initialMsg, initialKind);
-      if (!document.getElementById("oConnModel").value.trim()) syncConnType();
-      renderModalList();
-      modal.classList.add("open");
+    /* Render Session Sidebar + Board + Active Conversation Stream */
+    function statusGlyphHtml(status, handoffs = 0) {
+      const s = String(status || "").toLowerCase();
+      if (s === "running") {
+        return handoffs > 0
+          ? `<span class="st-glyph"><span class="st-spinner" style="border-top-color:var(--st-handoff);"></span></span>`
+          : `<span class="st-glyph"><span class="st-spinner"></span></span>`;
+      }
+      if (s === "completed") return `<span class="st-glyph"><span class="st-dot ready"></span></span>`;
+      if (s === "paused_limits") return `<span class="st-glyph"><span class="st-dot paused"></span></span>`;
+      if (s === "failed" || s === "error") return `<span class="st-glyph"><span class="st-dot failed"></span></span>`;
+      return `<span class="st-glyph"><span class="st-dot"></span></span>`;
     }
-    function closeModal() { modal.classList.remove("open"); }
-    document.getElementById("openOnlineKeysBtn").onclick = () => openModal();
-    document.getElementById("studioAddAiBtn").onclick = () => openModal();
-    document.getElementById("closeOnlineModalBtn").onclick = closeModal;
-    modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && modal.classList.contains("open")) closeModal(); });
-    document.getElementById("oConnType").addEventListener("change", syncConnType);
 
+    function renderSidebarAndBoard() {
+      const query = (document.getElementById("sessionSearchInput").value || "").trim().toLowerCase();
+      const filtered = query
+        ? recentRuns.filter((r) => String(r.goal || "").toLowerCase().includes(query) || String(r.session_id || "").includes(query))
+        : recentRuns;
+
+      document.getElementById("navSessionCount").textContent = String(recentRuns.length);
+
+      // Left Sidebar Sessions Tree
+      const dir = document.getElementById("sessionSidebarList");
+      if (!filtered.length) {
+        dir.innerHTML = `<div class="hint" style="padding:8px 6px;">${recentRuns.length ? "No matching builds." : "No saved builds yet."}</div>`;
+      } else {
+        dir.innerHTML = "";
+        for (const r of filtered) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `session-row ${r.session_id === currentSessionId ? "active" : ""}`;
+          const goalTxt = String(r.goal || "Untitled build").replace(/\s+/g, " ");
+          const hCount = Number(r.handoff_count || 0);
+          const stepsTxt = `${r.step_count || 0}s${hCount ? `·${hCount}↻` : ""}`;
+          btn.innerHTML = `
+            <span class="session-row-left">
+              ${statusGlyphHtml(r.status, hCount)}
+              <span class="session-title">${escapeHtml(goalTxt)}</span>
+            </span>
+            <span class="session-meta-mini">${escapeHtml(stepsTxt)}</span>
+          `;
+          btn.onclick = () => loadSessionById(r.session_id);
+          dir.appendChild(btn);
+        }
+      }
+
+      // Orchestrator Board Lanes
+      const working = [];
+      const handoff = [];
+      const paused = [];
+      const done = [];
+      for (const r of filtered) {
+        const st = String(r.status || "").toLowerCase();
+        const hc = Number(r.handoff_count || 0);
+        if (st === "completed") done.push(r);
+        else if (st === "paused_limits" || st === "failed" || st === "error" || st === "stopped") paused.push(r);
+        else if (hc > 0) handoff.push(r);
+        else working.push(r);
+      }
+      document.getElementById("boardSummaryText").textContent = `${filtered.length} session${filtered.length === 1 ? "" : "s"} · Click any card to inspect or resume`;
+      document.getElementById("colCountWorking").textContent = String(working.length);
+      document.getElementById("colCountHandoff").textContent = String(handoff.length);
+      document.getElementById("colCountPaused").textContent = String(paused.length);
+      document.getElementById("colCountDone").textContent = String(done.length);
+
+      const renderLane = (elId, items, laneLabel, labelColor, highlight = false) => {
+        const col = document.getElementById(elId);
+        if (!items.length) {
+          col.innerHTML = `<div class="hint" style="padding:8px 4px;opacity:0.65;">Empty</div>`;
+          return;
+        }
+        col.innerHTML = "";
+        for (const r of items) {
+          const card = document.createElement("button");
+          card.type = "button";
+          card.className = `board-card ${highlight ? "needs-you" : ""}`;
+          const hc = Number(r.handoff_count || 0);
+          const fc = Number(r.file_count || 0);
+          const modeTxt = r.run_mode ? `${r.run_mode} · ` : "";
+          card.innerHTML = `
+            <div class="board-card-goal">${escapeHtml(r.goal || "Untitled build")}</div>
+            <div class="board-card-sub">${escapeHtml(modeTxt)}${escapeHtml(r.session_id)}</div>
+            <div class="board-card-foot">
+              <span style="color:${labelColor};font-weight:500;">${escapeHtml(laneLabel)}</span>
+              <span class="hint mono">${r.step_count || 0} steps · ${hc}↻${fc ? ` · ${fc} files` : ""}</span>
+            </div>
+          `;
+          card.onclick = () => loadSessionById(r.session_id);
+          col.appendChild(card);
+        }
+      };
+
+      renderLane("colWorking", working, "Running...", "var(--st-working)");
+      renderLane("colHandoff", handoff, "Relaying handoff", "var(--st-handoff)");
+      renderLane("colPaused", paused, "Needs action / Limit", "var(--st-paused)", true);
+      renderLane("colDone", done, "Ready to download", "var(--st-ready)");
+    }
+
+    async function refreshRecentRuns() {
+      try {
+        const res = await api("/api/online/runs");
+        recentRuns = res.runs || [];
+        renderSidebarAndBoard();
+      } catch (err) {
+        document.getElementById("sessionSidebarList").innerHTML = `<div class="hint" style="padding:6px;color:#ffb4aa;">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    function renderOnlinePayload(data) {
+      currentRunData = data;
+      const s = data.state || {};
+      const running = Boolean(data.running) && !stopRequested;
+      if (data.storage_backend) {
+        document.getElementById("storageBadge").textContent = `Store: ${data.storage_backend}`;
+      }
+      if (data.quota) {
+        currentQuota = data.quota;
+        renderAuthAndQuota();
+      }
+
+      document.getElementById("emptySessionState").style.display = "none";
+      document.getElementById("activeSessionState").classList.add("active");
+      document.getElementById("sessionGoalBubble").textContent = data.goal || s.goal || "";
+
+      const filesCount = (data.files || []).length;
+      const handoffCount = (s.handoffs || []).length;
+      const stepsStr = `${s.step_count || 0} / ${s.max_total_steps || 0}`;
+      document.getElementById("relayCardTitle").textContent = `Handoff Relay · ${(s.strategy || "failover").replace("_", "-")}`;
+      document.getElementById("relayCardMeta").textContent = `${stepsStr} steps · ${handoffCount} handoff${handoffCount === 1 ? "" : "s"} · ${filesCount} files`;
+
+      // Relay Workers Card (inspired directly by ao_orch.jpg!)
+      const activeIdx = Number(s.active_provider_index || 0);
+      const exhaustedSet = new Set(s.exhausted_providers || []);
+      const providers = s.providers || [];
+      const wRows = document.getElementById("relayWorkerRows");
+      if (!providers.length) {
+        wRows.innerHTML = '<div class="relay-worker-row"><span class="hint">Single agent session</span></div>';
+      } else {
+        wRows.innerHTML = providers.map((p, idx) => {
+          const pName = p.label || p.name;
+          const isCurrent = idx === activeIdx;
+          const isExhausted = exhaustedSet.has(p.id) || exhaustedSet.has(p.name) || exhaustedSet.has(pName);
+          let stHtml = '<span class="hint">Standby</span>';
+          if (running && isCurrent) {
+            stHtml = '<span style="display:inline-flex;align-items:center;gap:6px;color:var(--st-working);"><span class="st-spinner"></span> Working</span>';
+          } else if (isExhausted) {
+            stHtml = '<span style="color:var(--st-handoff);">↻ Handed off</span>';
+          } else if (s.status === "completed" && isCurrent) {
+            stHtml = '<span style="color:var(--st-ready);">✓ Completed</span>';
+          } else if (isCurrent && (s.status === "paused_limits" || s.status === "failed")) {
+            stHtml = '<span style="color:var(--st-paused);">! Limit / Stopped</span>';
+          }
+          const turnsForP = (s.turns || []).filter((t) => t.provider === pName);
+          const tokSum = turnsForP.reduce((acc, t) => acc + Number(t.usage?.total_tokens || 0), 0);
+          return `
+            <div class="relay-worker-row">
+              <div class="relay-worker-left">
+                <span class="worker-badge-icon">${escapeHtml((pName || "A").slice(0, 2).toUpperCase())}</span>
+                <div style="min-width:0;">
+                  <div style="font-weight:500;color:var(--text);">${escapeHtml(pName)}</div>
+                  <div class="hint mono" style="font-size:11.5px;">${escapeHtml(p.model)}</div>
+                </div>
+              </div>
+              <div class="relay-worker-right">
+                ${tokSum ? `<span class="mono">${tokSum.toLocaleString()} tok</span>` : ""}
+                ${stHtml}
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      // Chronological Conversation & Handoff Timeline
+      const timeline = document.getElementById("onlineTimeline");
+      const turns = s.turns || [];
+      let htmlParts = [];
+      if (!turns.length && !s.error_message) {
+        htmlParts.push('<div class="hint">Sending prompt to first AI in pipeline...</div>');
+      }
+      for (const t of turns) {
+        if (t.event_type === "handoff") {
+          htmlParts.push(`
+            <div class="handoff-event">
+              <div>
+                <div class="handoff-event-title">↻ Automatic Handoff · Step ${t.step}</div>
+                <div class="hint" style="margin-top:2px;color:#e4d3dc;">${escapeHtml(t.note || `${t.provider} handed off to next AI via HANDOFF.md`)}</div>
+              </div>
+              <button type="button" class="small" onclick="openHandoffTab()">Inspect HANDOFF.md →</button>
+            </div>
+          `);
+          continue;
+        }
+        if (t.event_type === "error") {
+          htmlParts.push(`<div class="error-event"><strong>Step ${t.step} · ${escapeHtml(t.provider)} (${escapeHtml(t.model)})</strong>\n${escapeHtml(t.note || t.assistant_text || "Provider error")}</div>`);
+          continue;
+        }
+        const toolsHtml = (t.tool_calls || []).map((tc) => {
+          const argPath = tc.arguments?.path ? ` ${tc.arguments.path}` : "";
+          return `<span class="file-mention-chip">${escapeHtml(tc.name)}${escapeHtml(argPath)}</span>`;
+        }).join("");
+        const tok = Number(t.usage?.total_tokens || 0);
+        htmlParts.push(`
+          <div class="turn-block">
+            <div class="turn-head">
+              <span><strong>${escapeHtml(t.provider)}</strong> <span class="mono">(${escapeHtml(t.model)})</span></span>
+              <span class="mono">Step ${t.step}${tok ? ` · ${tok.toLocaleString()} tok` : ""}</span>
+            </div>
+            ${toolsHtml ? `<div class="turn-tools">${toolsHtml}</div>` : ""}
+            ${t.note ? `<div class="hint">${escapeHtml(t.note)}</div>` : ""}
+            ${t.assistant_text ? `<div class="turn-body">${escapeHtml(t.assistant_text)}</div>` : ""}
+          </div>
+        `);
+      }
+
+      if (s.error_message) {
+        htmlParts.push(`<div class="error-event"><strong>${escapeHtml((s.status || "error").toUpperCase())}</strong>\n${escapeHtml(s.error_message)}</div>`);
+      }
+      if (s.status === "completed") {
+        htmlParts.push(`
+          <div class="done-event">
+            <div>
+              <strong style="color:var(--st-ready);">Build completed cleanly</strong>
+              <div class="hint" style="margin-top:2px;">${filesCount} generated file${filesCount === 1 ? "" : "s"} · ${handoffCount} limit handoff${handoffCount === 1 ? "" : "s"}</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="small" onclick="openFilesTab()">Inspect Files</button>
+              <button type="button" class="primary small" onclick="downloadActiveProject()">Download Project (.zip)</button>
+            </div>
+          </div>
+        `);
+      }
+      timeline.innerHTML = htmlParts.join("");
+      const scrollEl = document.getElementById("sessionScroll");
+      scrollEl.scrollTop = scrollEl.scrollHeight;
+
+      // Dock controls & Inspector badge
+      document.getElementById("onlineStopBtn").style.display = running ? "inline-flex" : "none";
+      const dlDock = document.getElementById("onlineDownloadProjectBtn");
+      const dlInsp = document.getElementById("inspDownloadZipBtn");
+      const fBadge = document.getElementById("inspFileBadge");
+      if (filesCount > 0) {
+        dlDock.style.display = "inline-flex";
+        dlInsp.style.display = "inline-flex";
+        fBadge.textContent = String(filesCount);
+        fBadge.style.display = "inline-block";
+      } else {
+        dlDock.style.display = "none";
+        dlInsp.style.display = "none";
+        fBadge.style.display = "none";
+      }
+      document.getElementById("sessionDockSummary").textContent = running
+        ? "Relay active — executing step-by-step across your pipeline..."
+        : `${s.status || "ready"} · ${stepsStr} steps · ${handoffCount} handoff${handoffCount === 1 ? "" : "s"} · ${filesCount} files`;
+
+      // Update Inspector Files & Handoff
+      document.getElementById("onlineHandoffView").textContent =
+        data.handoff_markdown || "No handoff brief generated yet. When an AI reaches HTTP 429 or finishes its turn slot, Bean records HANDOFF.md here automatically.";
+      document.getElementById("inspFileCountLabel").textContent = `${filesCount} generated file${filesCount === 1 ? "" : "s"}`;
+
+      const tree = document.getElementById("onlineFileTree");
+      const fileContentEl = document.getElementById("onlineFileContent");
+      const fileLabelEl = document.getElementById("onlineFilePathLabel");
+      if (!filesCount) {
+        tree.innerHTML = '<div class="hint" style="padding:8px;">No generated files yet.</div>';
+        fileLabelEl.textContent = "No file selected";
+        fileContentEl.textContent = "Select a generated file above to inspect its contents.";
+      } else {
+        tree.innerHTML = "";
+        let firstBtn = null;
+        for (const f of data.files) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "file-row";
+          b.textContent = f;
+          b.onclick = async () => {
+            tree.querySelectorAll(".file-row").forEach((el) => el.classList.remove("active"));
+            b.classList.add("active");
+            fileLabelEl.textContent = f;
+            const res = await api(`/api/online/runs/${encodeURIComponent(data.session_id)}/file?path=${encodeURIComponent(f)}`);
+            fileContentEl.textContent = res.content;
+          };
+          tree.appendChild(b);
+          if (!firstBtn) firstBtn = b;
+        }
+        if (firstBtn && (fileLabelEl.textContent === "No file selected" || !data.files.includes(fileLabelEl.textContent))) {
+          firstBtn.click();
+        }
+      }
+
+      updateTopbarHeader();
+      renderSidebarAndBoard();
+    }
+
+    window.openHandoffTab = () => setInspectorOpen(true, "handoff");
+    window.openFilesTab = () => setInspectorOpen(true, "files");
+
+    async function loadSessionById(sid) {
+      if (!sid || stepLoopActive) return;
+      showNotice("");
+      try {
+        const data = await api(`/api/online/runs/${encodeURIComponent(sid)}`);
+        currentSessionId = sid;
+        switchView("session");
+        renderOnlinePayload(data);
+        if ((data.files || []).length > 0) setInspectorOpen(true, "files");
+      } catch (err) {
+        showNotice(err.message, "err");
+      }
+    }
+
+    async function runStepLoop(sessionId, runMode = "byok") {
+      stepLoopActive = true;
+      stopRequested = false;
+      const startBtn = document.getElementById("onlineStartBtn");
+      startBtn.disabled = true;
+      startBtn.textContent = "Building...";
+      try {
+        let stepNum = 1;
+        while (!stopRequested && currentSessionId === sessionId) {
+          showNotice(`Running step ${stepNum} — coordinating AI handoff...`, "info");
+          const enabled = runMode === "hosted" ? [] : connections.filter((c) => c.enabled);
+          const stepRes = await api(`/api/online/runs/${encodeURIComponent(sessionId)}/step`, {
+            method: "POST",
+            body: JSON.stringify({ connections: enabled }),
+          });
+          renderOnlinePayload(stepRes);
+          if (stepRes.done || !stepRes.running) {
+            const st = stepRes.state?.status || "done";
+            showNotice(
+              st === "completed"
+                ? "Build completed! Inspect Files in the Inspector or click Download .zip."
+                : (stepRes.state?.error_message || `Build finished with status: ${st}`),
+              st === "completed" ? "ok" : "err"
+            );
+            if ((stepRes.files || []).length > 0) setInspectorOpen(true, "files");
+            break;
+          }
+          stepNum += 1;
+        }
+      } catch (err) {
+        showNotice(`Step failed: ${err.message}`, "err");
+      } finally {
+        stepLoopActive = false;
+        startBtn.disabled = false;
+        startBtn.textContent = "Build";
+        await refreshRecentRuns();
+      }
+    }
+
+    async function startNewBuildFromComposer() {
+      const goal = document.getElementById("onlineGoalInput").value.trim();
+      const startBtn = document.getElementById("onlineStartBtn");
+      if (!goal) {
+        showNotice("Describe what you want to build first (or click a starter prompt below).", "err");
+        document.getElementById("onlineGoalInput").focus();
+        return;
+      }
+
+      const hasHosted = hostedModels.length > 0;
+      const useByok = !hasHosted || document.getElementById("useByokCheck").checked;
+      let payload = {
+        goal,
+        strategy: document.getElementById("onlineStrategySelect").value,
+        max_total_steps: Number(document.getElementById("onlineStepsInput").value) || 25,
+      };
+
+      if (useByok) {
+        const enabled = connections.filter((c) => c.enabled);
+        if (!enabled.length) {
+          const msg = "Add at least one AI key to your pipeline (or click Mock Demo for an instant test).";
+          showNotice(msg, "err");
+          openKeysModal(msg, "info");
+          return;
+        }
+        payload.mode = enabled.every((c) => c.name === "mock") ? "mock" : "byok";
+        payload.connections = enabled;
+      } else {
+        if (!currentSession?.access_token) {
+          showNotice("Sign in with Google to run hosted models, or check 'Use browser keys'.", "err");
+          return;
+        }
+        const selectedHosted = [...document.querySelectorAll(".hosted-chk:checked")].map((el) => el.value);
+        if (!selectedHosted.length) {
+          showNotice("Select at least one hosted free AI model in Inspector -> Pipeline.", "err");
+          return;
+        }
+        payload.mode = "hosted";
+        payload.hosted_model_ids = selectedHosted;
+        payload.connections = [];
+      }
+
+      currentRunMode = payload.mode;
+      showNotice("Starting multi-AI session...", "info");
+      startBtn.disabled = true;
+      startBtn.textContent = "Starting...";
+
+      try {
+        const res = await api("/api/online/runs", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        currentSessionId = res.session_id;
+        renderOnlinePayload(res);
+        await refreshRecentRuns();
+        await runStepLoop(res.session_id, payload.mode);
+      } catch (err) {
+        showNotice(err.message, "err");
+        startBtn.disabled = false;
+        startBtn.textContent = "Build";
+      }
+    }
+
+    function openNewBuildScreen(prefillGoal = "") {
+      if (stepLoopActive) return;
+      currentSessionId = "";
+      currentRunData = null;
+      document.getElementById("emptySessionState").style.display = "flex";
+      document.getElementById("activeSessionState").classList.remove("active");
+      switchView("session");
+      if (prefillGoal) document.getElementById("onlineGoalInput").value = prefillGoal;
+      showNotice("");
+      renderSidebarAndBoard();
+      document.getElementById("onlineGoalInput").focus();
+    }
+
+    window.downloadActiveProject = async () => {
+      if (!currentSessionId) return;
+      try {
+        const res = await fetch(`/api/online/runs/${encodeURIComponent(currentSessionId)}/download`, {
+          headers: authHeaders(),
+        });
+        if (!res.ok) throw new Error(await res.text() || `Download failed (${res.status})`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `bean-project-${currentSessionId}.zip`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        showNotice(err.message, "err");
+      }
+    };
+
+    /* Modals */
+    const keysModal = document.getElementById("onlineKeysModal");
+    function openKeysModal(msg = "", kind = "info") {
+      showBox("oModalMsg", msg, kind);
+      if (!document.getElementById("oConnModel").value.trim()) syncConnType();
+      renderPipelineUi();
+      keysModal.classList.add("open");
+    }
+    function closeKeysModal() { keysModal.classList.remove("open"); }
+
+    const howModal = document.getElementById("howModal");
+    function openHowModal() { howModal.classList.add("open"); }
+    function closeHowModal() { howModal.classList.remove("open"); }
+
+    /* Event Bindings */
+    document.getElementById("sidebarCollapseBtn").onclick = () => {
+      const shell = document.getElementById("appShell");
+      const collapsed = shell.classList.toggle("sidebar-collapsed");
+      localStorage.setItem(SHELL_PREF_KEY, collapsed ? "1" : "0");
+    };
+    document.getElementById("brandHomeBtn").onclick = () => {
+      if (document.getElementById("appShell").classList.contains("sidebar-collapsed")) {
+        document.getElementById("appShell").classList.remove("sidebar-collapsed");
+        localStorage.setItem(SHELL_PREF_KEY, "0");
+      }
+      openNewBuildScreen();
+    };
+    document.getElementById("mobileMenuBtn").onclick = () => {
+      document.getElementById("appShell").classList.toggle("sidebar-mobile-open");
+    };
+    document.getElementById("drawerScrim").onclick = () => {
+      const shell = document.getElementById("appShell");
+      shell.classList.remove("sidebar-mobile-open", "inspector-open-mobile");
+      if (window.innerWidth <= 1120) shell.classList.add("inspector-closed");
+    };
+
+    document.getElementById("toggleInspectorBtn").onclick = () => {
+      const closed = document.getElementById("appShell").classList.contains("inspector-closed");
+      setInspectorOpen(closed);
+    };
+    document.getElementById("closeInspectorBtn").onclick = () => setInspectorOpen(false);
+    document.querySelectorAll(".insp-tab").forEach((b) => {
+      b.addEventListener("click", () => activateInspectorTab(b.dataset.itab));
+    });
+
+    document.getElementById("navNewBuildBtn").onclick = () => openNewBuildScreen();
+    document.getElementById("sidebarQuickAddBtn").onclick = () => openNewBuildScreen();
+    document.getElementById("topbarNewTaskBtn").onclick = () => openNewBuildScreen();
+    document.getElementById("boardNewTaskBtn").onclick = () => openNewBuildScreen();
+    document.getElementById("cloneToNewBtn").onclick = () => openNewBuildScreen(currentRunData?.goal || "");
+
+    document.getElementById("navBoardBtn").onclick = () => switchView("board");
+    document.getElementById("viewTabBoard").onclick = () => switchView("board");
+    document.getElementById("viewTabSession").onclick = () => switchView("session");
+    document.getElementById("boardRefreshBtn").onclick = refreshRecentRuns;
+
+    document.getElementById("navPipelineBtn").onclick = () => openKeysModal();
+    document.getElementById("composerPipelineBtn").onclick = () => openKeysModal();
+    document.getElementById("dockPipelineBtn").onclick = () => openKeysModal();
+    document.getElementById("inspAddAiBtn").onclick = () => openKeysModal();
+    document.getElementById("closeOnlineModalBtn").onclick = closeKeysModal;
+    keysModal.addEventListener("click", (e) => { if (e.target === keysModal) closeKeysModal(); });
+
+    document.getElementById("dockHandoffBtn").onclick = () => window.openHandoffTab();
+    document.getElementById("onlineDownloadProjectBtn").onclick = window.downloadActiveProject;
+    document.getElementById("inspDownloadZipBtn").onclick = window.downloadActiveProject;
+
+    document.getElementById("sidebarHelpBtn").onclick = openHowModal;
+    document.getElementById("emptyHowItWorksBtn").onclick = openHowModal;
+    document.getElementById("closeHowModalBtn").onclick = closeHowModal;
+    document.getElementById("howGotItBtn").onclick = closeHowModal;
+    howModal.addEventListener("click", (e) => { if (e.target === howModal) closeHowModal(); });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (keysModal.classList.contains("open")) closeKeysModal();
+        if (howModal.classList.contains("open")) closeHowModal();
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        const search = document.getElementById("sessionSearchInput");
+        document.getElementById("appShell").classList.remove("sidebar-collapsed");
+        search.focus();
+      }
+    });
+
+    document.getElementById("sessionSearchInput").addEventListener("input", renderSidebarAndBoard);
+
+    document.getElementById("sidebarAccountBtn").onclick = () => {
+      if (!currentUser && siteInfoData?.auth_enabled && supabaseClient) {
+        signInWithGoogle();
+      } else {
+        setInspectorOpen(true, "usage");
+      }
+    };
+    document.getElementById("emptySignInBtn").onclick = signInWithGoogle;
+    document.getElementById("inspGoogleSignInBtn").onclick = signInWithGoogle;
+    document.getElementById("inspSignOutBtn").onclick = signOutGoogle;
+    document.getElementById("sidebarSignOutBtn").onclick = signOutGoogle;
+
+    document.getElementById("studioMockBtn").onclick = () => loadMockDemo(true);
+    document.getElementById("inspLoadMockBtn").onclick = () => loadMockDemo(true);
+    document.getElementById("modalQuickMockBtn").onclick = () => { loadMockDemo(true); closeKeysModal(); };
+    document.getElementById("chipMockDemo").onclick = () => loadMockDemo(true);
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("onlineGoalInput").value = btn.dataset.preset || "";
+        document.getElementById("onlineGoalInput").focus();
+      });
+    });
+
+    document.getElementById("onlineStartBtn").onclick = startNewBuildFromComposer;
+    document.getElementById("onlineGoalInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        startNewBuildFromComposer();
+      }
+    });
+
+    document.getElementById("onlineStopBtn").onclick = async () => {
+      if (!currentSessionId) return;
+      stopRequested = true;
+      const res = await api(`/api/online/runs/${encodeURIComponent(currentSessionId)}/stop`, { method: "POST" });
+      renderOnlinePayload(res);
+      showNotice("Build stopped cleanly.", "info");
+      await refreshRecentRuns();
+    };
+
+    document.getElementById("oConnType").addEventListener("change", syncConnType);
     document.getElementById("oFetchModelsBtn").onclick = async () => {
       const btn = document.getElementById("oFetchModelsBtn");
-      const name = document.getElementById("oConnType").value;
+      const parts = providerPayloadParts(document.getElementById("oConnType").value);
       const apiKey = document.getElementById("oConnKey").value;
-      const baseUrl = document.getElementById("oConnBaseUrl").value.trim();
+      const baseUrl = document.getElementById("oConnBaseUrl").value.trim() || parts.base_url;
       showBox("oModalMsg", "Fetching models...", "info");
       await withBusy(btn, "...", async () => {
         try {
           const res = await api("/api/online/models", {
             method: "POST",
-            body: JSON.stringify({ name, api_key: apiKey, base_url: baseUrl || null }),
+            body: JSON.stringify({ name: parts.name, api_key: apiKey, base_url: baseUrl || null }),
           });
           const dl = document.getElementById("oConnModelsList");
           dl.innerHTML = "";
@@ -1263,18 +2760,19 @@ python scripts/build_exe.py</pre>
 
     document.getElementById("oTestBtn").onclick = async () => {
       const btn = document.getElementById("oTestBtn");
-      const name = document.getElementById("oConnType").value;
+      const uiType = document.getElementById("oConnType").value;
+      const parts = providerPayloadParts(uiType);
       const model = document.getElementById("oConnModel").value.trim();
       const apiKey = document.getElementById("oConnKey").value;
-      const baseUrl = document.getElementById("oConnBaseUrl").value.trim();
-      showBox("oModalMsg", "Testing key...", "info");
+      const baseUrl = document.getElementById("oConnBaseUrl").value.trim() || parts.base_url;
+      showBox("oModalMsg", "Testing connection...", "info");
       await withBusy(btn, "Testing...", async () => {
         try {
           const res = await api("/api/online/test-connection", {
             method: "POST",
-            body: JSON.stringify({ name, model, api_key: apiKey, base_url: baseUrl || null }),
+            body: JSON.stringify({ name: parts.name, model, api_key: apiKey, base_url: baseUrl || null }),
           });
-          showBox("oModalMsg", `${name}: ${res.ok ? "PASS" : "FAIL"} — ${res.message}`, res.ok ? "ok" : "err");
+          showBox("oModalMsg", `${uiType}: ${res.ok ? "PASS" : "FAIL"} — ${res.message}`, res.ok ? "ok" : "err");
         } catch (err) {
           showBox("oModalMsg", `Test request failed: ${err.message}`, "err");
         }
@@ -1283,37 +2781,39 @@ python scripts/build_exe.py</pre>
 
     document.getElementById("oAddConnBtn").onclick = async () => {
       const btn = document.getElementById("oAddConnBtn");
-      const name = document.getElementById("oConnType").value;
-      const label = document.getElementById("oConnLabel").value.trim();
-      const model = document.getElementById("oConnModel").value.trim();
-      const baseUrl = document.getElementById("oConnBaseUrl").value.trim();
+      const uiType = document.getElementById("oConnType").value;
+      const parts = providerPayloadParts(uiType);
+      const label = document.getElementById("oConnLabel").value.trim() || parts.default_label;
+      const model = document.getElementById("oConnModel").value.trim() || parts.default_model;
+      const baseUrl = document.getElementById("oConnBaseUrl").value.trim() || parts.base_url;
       const apiKey = document.getElementById("oConnKey").value;
       const slots = Number(document.getElementById("oConnSlots").value) || 4;
 
-      if (name !== "mock" && !apiKey.trim()) {
-        showBox("oModalMsg", "Please paste an API key (or choose Mock).", "err");
+      if (parts.name !== "mock" && !apiKey.trim()) {
+        showBox("oModalMsg", "Paste an API key (or pick Mock / click Load 2 Mock AIs).", "err");
         return;
       }
-      if (name === "custom" && !baseUrl) {
-        showBox("oModalMsg", "Please enter a Base URL for custom endpoints.", "err");
+      if (uiType === "custom" && !baseUrl) {
+        showBox("oModalMsg", "Enter a Base URL for custom OpenAI-compatible endpoints.", "err");
         return;
       }
+
       showBox("oModalMsg", "Testing & adding connection...", "info");
       await withBusy(btn, "Adding...", async () => {
         let res = { ok: false, message: "Key check did not complete." };
         try {
           res = await api("/api/online/test-connection", {
             method: "POST",
-            body: JSON.stringify({ name, model, api_key: apiKey, base_url: baseUrl || null }),
+            body: JSON.stringify({ name: parts.name, model, api_key: apiKey, base_url: baseUrl || null }),
           });
         } catch (err) {
           res = { ok: false, message: err.message };
         }
         const entry = {
           id: "b_" + Math.random().toString(16).slice(2, 10),
-          label: label || name.charAt(0).toUpperCase() + name.slice(1),
-          name,
-          model: model || (providerDefaults[name]?.default_model || name),
+          label: label || uiType.charAt(0).toUpperCase() + uiType.slice(1),
+          name: parts.name,
+          model: model || parts.name,
           api_key: apiKey.trim(),
           base_url: baseUrl || null,
           enabled: true,
@@ -1323,299 +2823,17 @@ python scripts/build_exe.py</pre>
         };
         connections.push(entry);
         saveConnections();
-        renderAllConnections();
+        document.getElementById("useByokCheck").checked = true;
+        renderPipelineUi();
         document.getElementById("oConnLabel").value = "";
         document.getElementById("oConnKey").value = "";
-        document.getElementById("useByokCheck").checked = true;
         if (res.ok) {
-          showBox("onlineNotice", `Added ${entry.label} (${entry.model}) — ready! Click Build Online to start.`, "ok");
-          closeModal();
+          showNotice(`Added ${entry.label} (${entry.model}) — ready to build!`, "ok");
+          closeKeysModal();
         } else {
           showBox("oModalMsg", `Saved ${entry.label}, but key test failed: ${res.message}`, "err");
-          showBox("onlineNotice", `Saved ${entry.label} (test failed: ${res.message}). You can replace the key or test again.`, "err");
         }
       });
-    };
-
-    function renderOnlinePayload(data) {
-      const s = data.state || {};
-      const running = Boolean(data.running) && !stopRequested;
-      if (data.storage_backend) {
-        document.getElementById("storageBadge").textContent = `Store: ${data.storage_backend}`;
-      }
-      if (data.quota) {
-        currentQuota = data.quota;
-        renderAuthAndQuota();
-      }
-      document.getElementById("oStatStatus").textContent = running ? "running..." : (s.status || "idle");
-      document.getElementById("oStatActive").textContent = s.last_provider || (s.providers?.[s.active_provider_index || 0]?.label || "-");
-      document.getElementById("oStatSteps").textContent = `${s.step_count || 0} / ${s.max_total_steps || 0}`;
-      document.getElementById("oStatHandoffs").textContent = String((s.handoffs || []).length);
-      document.getElementById("oStatFiles").textContent = String((data.files || []).length);
-
-      document.getElementById("onlineStartBtn").disabled = stepLoopActive;
-      document.getElementById("onlineStopBtn").style.display = running ? "inline-flex" : "none";
-      const dlBtn = document.getElementById("onlineDownloadProjectBtn");
-      if (data.files && data.files.length) {
-        dlBtn.style.display = "inline-flex";
-        dlBtn.dataset.sessionId = data.session_id;
-      } else {
-        dlBtn.style.display = "none";
-      }
-
-      const timeline = document.getElementById("onlineTimeline");
-      const errBanner = s.error_message
-        ? `<div class="event-card error"><div class="event-meta"><strong>Stopped (${escapeHtml(s.status)})</strong></div><div style="font-size:12px;white-space:pre-wrap;">${escapeHtml(s.error_message)}</div></div>`
-        : "";
-      if ((!s.turns || !s.turns.length) && !errBanner) {
-        timeline.innerHTML = '<div class="hint">Running step-by-step AI handoff pipeline...</div>';
-      } else {
-        timeline.innerHTML = errBanner + s.turns.map((t) => {
-          const cls = t.event_type === "handoff" ? "handoff" : t.event_type === "error" ? "error" : t.event_type === "finish" ? "finish" : "";
-          const tools = (t.tool_calls || []).map((tc) => `<span class="tool-chip">${escapeHtml(tc.name)}</span>`).join("");
-          const tok = Number(t.usage?.total_tokens || 0);
-          const tokBadge = tok > 0 ? ` · ${tok.toLocaleString()} tok` : "";
-          return `
-            <div class="event-card ${cls}">
-              <div class="event-meta">
-                <strong>Step ${t.step} · ${escapeHtml(t.provider)} (${escapeHtml(t.model)})${escapeHtml(tokBadge)}</strong>
-                <span>${escapeHtml(t.event_type.toUpperCase())}</span>
-              </div>
-              ${t.note ? `<div style="font-size:12px;margin-bottom:4px;">${escapeHtml(t.note)}</div>` : ""}
-              ${t.assistant_text ? `<div style="font-size:12.5px;white-space:pre-wrap;">${escapeHtml(t.assistant_text)}</div>` : ""}
-              ${tools ? `<div style="margin-top:5px;">${tools}</div>` : ""}
-            </div>
-          `;
-        }).join("");
-        timeline.scrollTop = timeline.scrollHeight;
-      }
-
-      document.getElementById("onlineFinalView").textContent = s.final_result || s.error_message || "No completed output yet.";
-      document.getElementById("onlineHandoffView").textContent = data.handoff_markdown || "No handoff brief generated yet.";
-
-      const tree = document.getElementById("onlineFileTree");
-      const fileContentEl = document.getElementById("onlineFileContent");
-      const fileLabelEl = document.getElementById("onlineFilePathLabel");
-      if (!data.files || !data.files.length) {
-        tree.innerHTML = '<div class="hint" style="padding:8px;">No generated files yet.</div>';
-        fileLabelEl.textContent = "No file selected";
-        fileContentEl.textContent = "Select a generated file to preview its contents.";
-      } else {
-        tree.innerHTML = "";
-        let firstBtn = null;
-        for (const f of data.files) {
-          const b = document.createElement("button");
-          b.type = "button";
-          b.className = "file-btn";
-          b.textContent = f;
-          b.onclick = async () => {
-            tree.querySelectorAll(".file-btn").forEach((el) => el.classList.remove("active"));
-            b.classList.add("active");
-            fileLabelEl.textContent = f;
-            const res = await api(`/api/online/runs/${encodeURIComponent(data.session_id)}/file?path=${encodeURIComponent(f)}`);
-            fileContentEl.textContent = res.content;
-          };
-          tree.appendChild(b);
-          if (!firstBtn) firstBtn = b;
-        }
-        if (firstBtn && (fileContentEl.textContent === "Select a generated file to preview its contents." || !data.files.includes(fileLabelEl.textContent))) {
-          firstBtn.click();
-        }
-      }
-    }
-
-    async function loadSessionById(sid) {
-      if (!sid || stepLoopActive) return;
-      showBox("onlineNotice", "");
-      try {
-        const data = await api(`/api/online/runs/${encodeURIComponent(sid)}`);
-        currentSessionId = sid;
-        renderOnlinePayload(data);
-        document.querySelectorAll(".session-item").forEach((el) => {
-          el.classList.toggle("active", el.dataset.sid === sid);
-        });
-      } catch (err) {
-        showBox("onlineNotice", err.message, "err");
-      }
-    }
-
-    async function refreshRecentRuns() {
-      try {
-        const res = await api("/api/online/runs");
-        const container = document.getElementById("sessionSidebarList");
-        const runs = res.runs || [];
-        if (!runs.length) {
-          container.innerHTML = '<div class="hint">No builds yet. Start one on the right!</div>';
-          return;
-        }
-        container.innerHTML = "";
-        for (const r of runs) {
-          const item = document.createElement("button");
-          item.type = "button";
-          item.className = `session-item ${r.session_id === currentSessionId ? "active" : ""}`;
-          item.dataset.sid = r.session_id;
-          const dCls = dotClassForStatus(r.status);
-          const goalTxt = String(r.goal || "Untitled").replace(/\s+/g, " ");
-          item.innerHTML = `
-            <div class="session-top">
-              <span style="display:inline-flex;align-items:center;gap:5px;"><span class="dot ${dCls}"></span>${escapeHtml(r.status)}</span>
-              <span>${r.step_count} steps</span>
-            </div>
-            <div class="session-goal">${escapeHtml(goalTxt)}</div>
-          `;
-          item.onclick = () => loadSessionById(r.session_id);
-          container.appendChild(item);
-        }
-      } catch (err) {
-        showBox("onlineNotice", err.message, "err");
-      }
-    }
-
-    async function runStepLoop(sessionId, runMode = "hosted") {
-      stepLoopActive = true;
-      stopRequested = false;
-      const startBtn = document.getElementById("onlineStartBtn");
-      startBtn.disabled = true;
-      startBtn.textContent = "Building...";
-      try {
-        let stepNum = 1;
-        while (!stopRequested && currentSessionId === sessionId) {
-          showBox("onlineNotice", `Running step ${stepNum} — waiting for AI response...`, "info");
-          const enabled = runMode === "hosted" ? [] : connections.filter((c) => c.enabled);
-          const stepRes = await api(`/api/online/runs/${encodeURIComponent(sessionId)}/step`, {
-            method: "POST",
-            body: JSON.stringify({ connections: enabled }),
-          });
-          renderOnlinePayload(stepRes);
-          if (stepRes.done || !stepRes.running) {
-            const st = stepRes.state?.status || "done";
-            showBox(
-              "onlineNotice",
-              st === "completed"
-                ? "Build completed! Inspect Files & Code or click Download Built Project (.zip)."
-                : (stepRes.state?.error_message || `Build finished with status: ${st}`),
-              st === "completed" ? "ok" : "err"
-            );
-            break;
-          }
-          stepNum += 1;
-        }
-      } catch (err) {
-        showBox("onlineNotice", `Step failed: ${err.message}`, "err");
-      } finally {
-        stepLoopActive = false;
-        startBtn.disabled = false;
-        startBtn.textContent = "Build Online";
-        await refreshRecentRuns();
-      }
-    }
-
-    document.getElementById("onlineStartBtn").onclick = async () => {
-      const goal = document.getElementById("onlineGoalInput").value.trim();
-      const startBtn = document.getElementById("onlineStartBtn");
-      if (!goal) {
-        showBox("onlineNotice", "Please enter a project prompt above first.", "err");
-        document.getElementById("onlineGoalInput").focus();
-        return;
-      }
-
-      const hasHosted = hostedModels.length > 0;
-      const useByok = !hasHosted || document.getElementById("useByokCheck").checked;
-      let payload = {
-        goal,
-        strategy: document.getElementById("onlineStrategySelect").value,
-        max_total_steps: Number(document.getElementById("onlineStepsInput").value) || 25,
-      };
-
-      if (useByok) {
-        const enabled = connections.filter((c) => c.enabled);
-        if (!enabled.length) {
-          const msg = hasHosted
-            ? "Browser key override is checked, but no browser AI connections are enabled. Add an API key below or uncheck override."
-            : "Add or enable at least one AI key in Browser AI Pipeline (or click Mock Handoff Demo).";
-          showBox("onlineNotice", msg, "err");
-          openModal(msg, "info");
-          return;
-        }
-        payload.mode = enabled.every((c) => c.name === "mock") ? "mock" : "byok";
-        payload.connections = enabled;
-      } else {
-        if (!currentSession?.access_token) {
-          const msg = siteInfoData?.auth_enabled
-            ? "Please click 'Sign in with Google' above to run free hosted AI models (or use Browser AI Pipeline / Mock Handoff Demo)."
-            : "Hosted free models require owner setup — click 'Mock Handoff Demo' or add your own keys in Browser AI Pipeline.";
-          showBox("onlineNotice", msg, "err");
-          return;
-        }
-        const selectedHosted = [...document.querySelectorAll(".hosted-chk:checked")].map((el) => el.value);
-        if (!selectedHosted.length) {
-          showBox("onlineNotice", "Select at least one hosted free AI model (or use Browser AI Pipeline).", "err");
-          return;
-        }
-        payload.mode = "hosted";
-        payload.hosted_model_ids = selectedHosted;
-        payload.connections = [];
-      }
-
-      currentRunMode = payload.mode;
-      showBox("onlineNotice", "Creating online build session...", "info");
-      document.getElementById("oStatStatus").textContent = "starting...";
-      document.getElementById("onlineTimeline").innerHTML = '<div class="hint">Creating online session and sending prompt to AI #1...</div>';
-      document.getElementById("onlineFilePathLabel").textContent = "No file selected";
-      document.getElementById("onlineFileContent").textContent = "Select a generated file to preview its contents.";
-      startBtn.disabled = true;
-      startBtn.textContent = "Starting...";
-      try {
-        const res = await api("/api/online/runs", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        currentSessionId = res.session_id;
-        renderOnlinePayload(res);
-        await refreshRecentRuns();
-        await runStepLoop(res.session_id, payload.mode);
-      } catch (err) {
-        showBox("onlineNotice", err.message, "err");
-        document.getElementById("oStatStatus").textContent = "error";
-        document.getElementById("onlineTimeline").innerHTML =
-          `<div class="event-card error"><div class="event-meta"><strong>Failed to start build</strong></div><div style="font-size:12px;white-space:pre-wrap;">${escapeHtml(err.message)}</div></div>`;
-        startBtn.disabled = false;
-        startBtn.textContent = "Build Online";
-      }
-    };
-
-    document.getElementById("onlineStopBtn").onclick = async () => {
-      if (!currentSessionId) return;
-      stopRequested = true;
-      const res = await api(`/api/online/runs/${encodeURIComponent(currentSessionId)}/stop`, { method: "POST" });
-      renderOnlinePayload(res);
-      showBox("onlineNotice", "Build stopped.", "info");
-      await refreshRecentRuns();
-    };
-
-    document.getElementById("onlineDownloadProjectBtn").onclick = async () => {
-      const sid = document.getElementById("onlineDownloadProjectBtn").dataset.sessionId || currentSessionId;
-      if (!sid) return;
-      try {
-        const res = await fetch(`/api/online/runs/${encodeURIComponent(sid)}/download`, {
-          headers: authHeaders(),
-        });
-        if (!res.ok) {
-          const text = await res.text();
-          throw new Error(text || `Download failed (${res.status})`);
-        }
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `bean-project-${sid}.zip`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-      } catch (err) {
-        showBox("onlineNotice", err.message, "err");
-      }
     };
 
     async function copyFromEl(btn, sourceEl) {
@@ -1625,43 +2843,30 @@ python scripts/build_exe.py</pre>
         btn.textContent = "Copied!";
         setTimeout(() => { btn.textContent = prev; }, 1200);
       } catch {
-        // Ignore clipboard denial on non-HTTPS previews.
+        // Ignore clipboard errors in non-HTTPS contexts.
       }
     }
     document.getElementById("copyFileBtn").onclick = () => copyFromEl(document.getElementById("copyFileBtn"), document.getElementById("onlineFileContent"));
     document.getElementById("copyHandoffBtn").onclick = () => copyFromEl(document.getElementById("copyHandoffBtn"), document.getElementById("onlineHandoffView"));
 
-    document.querySelectorAll("[data-preset]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.getElementById("onlineGoalInput").value = btn.dataset.preset || "";
-        document.getElementById("onlineGoalInput").focus();
-      });
-    });
-
-    document.querySelectorAll("[data-otab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("[data-otab]").forEach((b) => b.classList.remove("active"));
-        document.querySelectorAll("main .tab-pane").forEach((p) => p.classList.remove("active"));
-        btn.classList.add("active");
-        document.getElementById(`otab-${btn.dataset.otab}`).classList.add("active");
-      });
-    });
-
     async function initSite() {
+      if (localStorage.getItem(SHELL_PREF_KEY) === "1" && window.innerWidth > 900) {
+        document.getElementById("appShell").classList.add("sidebar-collapsed");
+      }
       loadConnections();
       const info = await api("/api/site/info");
       siteInfoData = info;
       hostedModels = info.hosted_models || [];
       const exeSizeStr = info.exe_size_kb ? ` · ${info.exe_size_kb} KB` : "";
       document.getElementById("bundleMeta").textContent =
-        `v${info.version} · ${info.exe_name || "Bean-Setup.exe"}${exeSizeStr} · Source archive: ${info.file_count} files (${info.size_kb} KB)`;
+        `v${info.version} · ${info.exe_name || "Bean-Setup.exe"}${exeSizeStr} · ${info.file_count} source files`;
       document.getElementById("storageBadge").textContent = `Store: ${info.storage_backend || "local"}`;
       for (const pt of (info.provider_types || [])) {
         providerDefaults[pt.name] = pt;
       }
       renderHostedModels();
       syncConnType();
-      renderAllConnections();
+      renderPipelineUi();
 
       if (info.supabase_url && info.supabase_anon_key && window.supabase?.createClient) {
         supabaseClient = window.supabase.createClient(info.supabase_url, info.supabase_anon_key);
