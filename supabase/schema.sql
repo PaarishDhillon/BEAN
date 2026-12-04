@@ -20,3 +20,6 @@ create index if not exists idx_bean_online_sessions_updated_at
   on public.bean_online_sessions (updated_at desc);
 
 alter table public.bean_online_sessions enable row level security;
+
+grant usage on schema public to service_role;
+grant select, insert, update, delete on table public.bean_online_sessions to service_role;
