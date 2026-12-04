@@ -121,6 +121,10 @@ class LocalFileSessionStore(SessionStore):
         return summaries[:limit]
 
 
+def _clean_env_value(value: str) -> str:
+    return value.strip().strip('"').strip("'")
+
+
 class SupabaseSessionStore(SessionStore):
     """Stateless PostgREST store backed by Supabase Postgres."""
 
@@ -132,19 +136,21 @@ class SupabaseSessionStore(SessionStore):
         timeout: float = 15.0,
         client: httpx.Client | None = None,
     ) -> None:
+        clean_url = _clean_env_value(supabase_url).rstrip("/")
+        clean_key = _clean_env_value(api_key)
         self.backend_name = "supabase"
-        self.base_url = supabase_url.rstrip("/")
-        self.table = table
+        self.base_url = clean_url
+        self.table = _clean_env_value(table) or "bean_online_sessions"
         self.timeout = timeout
         self._client = client
         self._headers = {
-            "apikey": api_key,
+            "apikey": clean_key,
             "Content-Type": "application/json",
             "Prefer": "return=representation",
         }
         # Supabase sb_secret_/sb_publishable_ keys are opaque tokens, not JWTs, so omit Bearer.
-        if not api_key.startswith(("sb_secret_", "sb_publishable_")):
-            self._headers["Authorization"] = f"Bearer {api_key}"
+        if not clean_key.startswith(("sb_secret_", "sb_publishable_")):
+            self._headers["Authorization"] = f"Bearer {clean_key}"
 
     def _request(
         self,
@@ -153,14 +159,21 @@ class SupabaseSessionStore(SessionStore):
         params: dict[str, str] | None = None,
         json_body: dict[str, Any] | None = None,
     ) -> httpx.Response:
-        url = f"{self.base_url}/rest/v1/{path}"
-        if self._client is not None:
-            resp = self._client.request(
-                method, url, headers=self._headers, params=params, json=json_body, timeout=self.timeout
+        if not self.base_url.startswith(("http://", "https://")):
+            raise RuntimeError(
+                "Invalid SUPABASE_URL: must start with https:// (e.g. https://<project-ref>.supabase.co)."
             )
-        else:
-            with httpx.Client(timeout=self.timeout) as client:
-                resp = client.request(method, url, headers=self._headers, params=params, json=json_body)
+        url = f"{self.base_url}/rest/v1/{path}"
+        try:
+            if self._client is not None:
+                resp = self._client.request(
+                    method, url, headers=self._headers, params=params, json=json_body, timeout=self.timeout
+                )
+            else:
+                with httpx.Client(timeout=self.timeout) as client:
+                    resp = client.request(method, url, headers=self._headers, params=params, json=json_body)
+        except httpx.HTTPError as exc:
+            raise RuntimeError(f"Supabase connection error ({type(exc).__name__}): {exc}") from exc
         if resp.status_code >= 400:
             raise RuntimeError(f"Supabase error ({resp.status_code}): {resp.text[:300]}")
         return resp
@@ -218,14 +231,14 @@ class SupabaseSessionStore(SessionStore):
 
 def create_session_store(sessions_dir: Path | str | None = None) -> SessionStore:
     """Instantiate SupabaseSessionStore when env vars are set, else LocalFileSessionStore."""
-    supa_url = os.environ.get("SUPABASE_URL", "").strip()
+    supa_url = _clean_env_value(os.environ.get("SUPABASE_URL", ""))
     supa_key = (
-        os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
-        or os.environ.get("SUPABASE_KEY", "").strip()
-        or os.environ.get("SUPABASE_ANON_KEY", "").strip()
+        _clean_env_value(os.environ.get("SUPABASE_SERVICE_ROLE_KEY", ""))
+        or _clean_env_value(os.environ.get("SUPABASE_KEY", ""))
+        or _clean_env_value(os.environ.get("SUPABASE_ANON_KEY", ""))
     )
     if supa_url and supa_key:
-        table = os.environ.get("SUPABASE_TABLE", "bean_online_sessions").strip() or "bean_online_sessions"
+        table = _clean_env_value(os.environ.get("SUPABASE_TABLE", "bean_online_sessions")) or "bean_online_sessions"
         return SupabaseSessionStore(supabase_url=supa_url, api_key=supa_key, table=table)
 
     fallback = (

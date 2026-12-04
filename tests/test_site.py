@@ -285,13 +285,32 @@ def test_supabase_session_store_postgrest_roundtrip(tmp_path: Path, monkeypatch)
         return httpx.Response(200, json=[])
 
     sb_store = SupabaseSessionStore(
-        supabase_url="https://example.supabase.co",
-        api_key="sb_secret_modern_key",
+        supabase_url='"https://example.supabase.co/"',
+        api_key='"sb_secret_modern_key"',
         client=httpx.Client(transport=httpx.MockTransport(_sb_handler)),
     )
     assert sb_store.get("abc") is None
     assert sb_headers.get("apikey") == "sb_secret_modern_key"
     assert "authorization" not in sb_headers
+
+    # Missing table / upstream 404 returns structured 502 JSON instead of opaque 500
+    def _err_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"code": "PGRST205", "message": "Could not find table"})
+
+    broken_store = SupabaseSessionStore(
+        supabase_url="https://example.supabase.co",
+        api_key="sb_secret_modern_key",
+        client=httpx.Client(transport=httpx.MockTransport(_err_handler)),
+    )
+    broken_client = TestClient(create_site_app(root_dir=tmp_path, store=broken_store))
+    hc = broken_client.get("/api/health", params={"check": "true"})
+    assert hc.status_code == 200
+    assert hc.json()["storage_ok"] is False
+    assert "PGRST205" in hc.json()["detail"]
+
+    runs_err = broken_client.get("/api/online/runs")
+    assert runs_err.status_code == 502
+    assert "PGRST205" in runs_err.json()["detail"]
 
 
 def test_orchestrator_step_once_round_robin_handoff(tmp_path: Path) -> None:

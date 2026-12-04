@@ -6,7 +6,7 @@ import os
 import tempfile
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, TypeVar
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse, Response
@@ -217,6 +217,24 @@ def create_site_app(
     ephemeral_cfg_root = Path(tempfile.gettempdir()) / "bean_online_ephemeral"
 
     app = FastAPI(title="Bean — Public Portal & Online Studio", version=__version__)
+    T = TypeVar("T")
+
+    def _store_op(fn: Callable[[], T]) -> T:
+        try:
+            return fn()
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Storage backend ({session_store.backend_name}) error: {exc}",
+            ) from exc
+
+    def _get_record_or_404(session_id: str, not_found_msg: str = "Online session not found or expired.") -> SessionRecord:
+        record = _store_op(lambda: session_store.get(session_id))
+        if record is None:
+            raise HTTPException(status_code=404, detail=not_found_msg)
+        return record
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:
@@ -225,8 +243,20 @@ def create_site_app(
 
     @app.get("/health")
     @app.get("/api/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok", "storage_backend": session_store.backend_name}
+    def health(check: bool = Query(default=False)) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "status": "ok",
+            "storage_backend": session_store.backend_name,
+        }
+        if check:
+            try:
+                session_store.list_recent(limit=1)
+                payload["storage_ok"] = True
+            except Exception as exc:
+                payload["status"] = "degraded"
+                payload["storage_ok"] = False
+                payload["detail"] = str(exc)
+        return payload
 
     @app.get("/api/site/info")
     def site_info() -> dict[str, Any]:
@@ -295,7 +325,7 @@ def create_site_app(
     def list_online_runs() -> dict[str, Any]:
         return {
             "storage_backend": session_store.backend_name,
-            "runs": session_store.list_recent(limit=15),
+            "runs": _store_op(lambda: session_store.list_recent(limit=15)),
         }
 
     @app.post("/api/online/runs")
@@ -329,7 +359,7 @@ def create_site_app(
             handoff_markdown="",
             files={},
         )
-        saved = session_store.create(record)
+        saved = _store_op(lambda: session_store.create(record))
         return {
             "started": True,
             **_serialize_record(saved, session_store.backend_name),
@@ -337,9 +367,7 @@ def create_site_app(
 
     @app.post("/api/online/runs/{session_id}/step")
     def step_online_run(session_id: str, req: OnlineStepRequest) -> dict[str, Any]:
-        record = session_store.get(session_id)
-        if record is None:
-            raise HTTPException(status_code=404, detail="Online session not found or expired.")
+        record = _get_record_or_404(session_id)
 
         state = RunState.model_validate(record.state)
         ctx = (
@@ -389,26 +417,22 @@ def create_site_app(
         record.handoff_markdown = handoff_md
         record.files = updated_files
 
-        saved = session_store.update(record)
+        saved = _store_op(lambda: session_store.update(record))
         return _serialize_record(saved, session_store.backend_name, job_error=job_error)
 
     @app.get("/api/online/runs/{session_id}")
     def get_online_run(session_id: str) -> dict[str, Any]:
-        record = session_store.get(session_id)
-        if record is None:
-            raise HTTPException(status_code=404, detail="Online session not found or expired.")
+        record = _get_record_or_404(session_id)
         return _serialize_record(record, session_store.backend_name)
 
     @app.post("/api/online/runs/{session_id}/stop")
     def stop_online_run(session_id: str) -> dict[str, Any]:
-        record = session_store.get(session_id)
-        if record is None:
-            raise HTTPException(status_code=404, detail="Online session not found.")
+        record = _get_record_or_404(session_id, not_found_msg="Online session not found.")
         if record.status == RunStatus.RUNNING.value:
             record.status = RunStatus.PAUSED.value
             record.state["status"] = RunStatus.PAUSED.value
             record.state["error_message"] = "Build stopped by user."
-            record = session_store.update(record)
+            record = _store_op(lambda: session_store.update(record))
         return {
             "stopped": True,
             **_serialize_record(record, session_store.backend_name),
@@ -416,9 +440,7 @@ def create_site_app(
 
     @app.get("/api/online/runs/{session_id}/file")
     def read_online_file(session_id: str, path: str = Query(...)) -> dict[str, Any]:
-        record = session_store.get(session_id)
-        if record is None:
-            raise HTTPException(status_code=404, detail="Online session not found.")
+        record = _get_record_or_404(session_id, not_found_msg="Online session not found.")
         clean = Path(path).as_posix().lstrip("/")
         parts = Path(clean).parts
         if not clean or ".." in parts or (parts and parts[0] == ".bean") or clean not in record.files:
@@ -430,9 +452,7 @@ def create_site_app(
 
     @app.get("/api/online/runs/{session_id}/download")
     def download_online_project(session_id: str) -> Response:
-        record = session_store.get(session_id)
-        if record is None:
-            raise HTTPException(status_code=404, detail="Online session not found.")
+        record = _get_record_or_404(session_id, not_found_msg="Online session not found.")
         zip_bytes = build_files_zip_bytes(
             record.files,
             project_name=f"bean-project-{session_id}",

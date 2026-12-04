@@ -666,8 +666,14 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
         headers: { "Content-Type": "application/json" },
         ...opts,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Request failed");
+      const raw = await res.text();
+      let data = {};
+      try {
+        data = raw ? JSON.parse(raw) : {};
+      } catch {
+        data = { detail: raw || `HTTP ${res.status} ${res.statusText}` };
+      }
+      if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`);
       return data;
     }
 
@@ -1017,8 +1023,11 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
         if (prev && [...sel.options].some((o) => o.value === prev)) {
           sel.value = prev;
         }
-      } catch {
-        // Ignore transient history fetch failures so active studio still works.
+      } catch (err) {
+        const notice = document.getElementById("onlineNotice");
+        if (notice && !notice.textContent) {
+          notice.textContent = err.message;
+        }
       }
     }
 
