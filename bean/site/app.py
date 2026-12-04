@@ -393,7 +393,7 @@ def create_site_app(
                 adapter_factory=adapter_factory,
             )
             try:
-                state, ctx = orch.step_once(state, ctx, max_retries=1)
+                state, ctx = orch.step_once(state, ctx, max_retries=0)
                 updated_files = _collect_workspace_files(ws)
                 handoff_md = (
                     orch.handoff_path.read_text(encoding="utf-8")

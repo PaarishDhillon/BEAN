@@ -230,6 +230,22 @@
     .field { margin-top: 11px; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
     .hint { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+    .notice-box {
+      font-size: 12.5px;
+      margin-top: 10px;
+      border-radius: 8px;
+      display: none;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .notice-box.show { display: block; }
+    .notice-box.err { border-color: var(--err); background: rgba(255, 107, 120, 0.12); color: #ffd4d9; }
+    .notice-box.ok { border-color: var(--ok); background: rgba(58, 210, 159, 0.1); color: #c7f9e8; }
+    .notice-box.info { border-color: var(--accent); background: rgba(109, 124, 255, 0.12); color: #dde2ff; }
     .actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 
     .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--muted); }
@@ -485,7 +501,7 @@
             <button type="button" id="onlineStopBtn" style="display:none;border-color:var(--err);color:var(--err);">Stop</button>
             <a class="btn" id="onlineDownloadProjectBtn" href="#" style="display:none;">Download Built Project (.zip)</a>
           </div>
-          <div id="onlineNotice" class="hint"></div>
+          <div id="onlineNotice" class="notice-box"></div>
 
           <div class="field" style="margin-top:14px;">
             <label for="recentRunsSelect">Recent Online Sessions</label>
@@ -645,7 +661,8 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
         <input id="oConnKey" type="password" placeholder="Paste your API key" autocomplete="off" />
       </div>
 
-      <div id="oModalMsg" class="hint" style="margin-top:10px;"></div>
+      <div id="oModalMsg" class="notice-box" style="margin-top:10px;"></div>
+      <div class="hint" style="margin-top:8px;">Note: <strong>Test Key</strong> only tests your key—click <strong>Add Connection</strong> to save this AI into your pipeline.</div>
       <div class="actions">
         <button type="button" id="oTestBtn">Test Key</button>
         <button type="button" class="primary" id="oAddConnBtn">Add Connection</button>
@@ -684,6 +701,30 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
         .replace(/>/g, "&gt;");
     }
 
+    function showBox(id, msg, kind = "info") {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.className = "notice-box";
+      if (!msg) {
+        el.textContent = "";
+        return;
+      }
+      el.classList.add("show", kind);
+      el.textContent = msg;
+    }
+
+    async function withBusy(btn, busyLabel, fn) {
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = busyLabel;
+      try {
+        return await fn();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    }
+
     function saveConnections() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(connections));
     }
@@ -691,7 +732,8 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
     function loadConnections() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        connections = raw ? JSON.parse(raw) : [];
+        const parsed = raw ? JSON.parse(raw) : [];
+        connections = Array.isArray(parsed) ? parsed.filter((c) => c && typeof c === "object" && c.name) : [];
       } catch {
         connections = [];
       }
@@ -803,17 +845,24 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
 
     async function testConnIndex(idx) {
       const c = connections[idx];
-      const msgEl = document.getElementById("oModalMsg");
-      msgEl.textContent = `Testing ${c.label || c.name}...`;
-      const res = await api("/api/online/test-connection", {
-        method: "POST",
-        body: JSON.stringify({ name: c.name, model: c.model, api_key: c.api_key, base_url: c.base_url || null }),
-      });
-      c.check_status = res.ok ? "passed" : "failed";
-      c.check_message = res.message;
-      saveConnections();
-      renderAllConnections();
-      msgEl.textContent = `${c.label || c.name}: ${res.ok ? "PASS" : "FAIL"} — ${res.message}`;
+      showBox("oModalMsg", `Testing ${c.label || c.name}...`, "info");
+      try {
+        const res = await api("/api/online/test-connection", {
+          method: "POST",
+          body: JSON.stringify({ name: c.name, model: c.model, api_key: c.api_key, base_url: c.base_url || null }),
+        });
+        c.check_status = res.ok ? "passed" : "failed";
+        c.check_message = res.message;
+        saveConnections();
+        renderAllConnections();
+        showBox("oModalMsg", `${c.label || c.name}: ${res.ok ? "PASS" : "FAIL"} — ${res.message}`, res.ok ? "ok" : "err");
+      } catch (err) {
+        c.check_status = "failed";
+        c.check_message = err.message;
+        saveConnections();
+        renderAllConnections();
+        showBox("oModalMsg", `${c.label || c.name}: FAIL — ${err.message}`, "err");
+      }
     }
 
     function syncConnType() {
@@ -832,7 +881,7 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
       ];
       saveConnections();
       renderAllConnections();
-      document.getElementById("onlineNotice").textContent = "Loaded 2 mock AIs: Mock #1 hits a simulated 429 limit and hands off to Mock #2.";
+      showBox("onlineNotice", "Loaded 2 mock AIs: Mock #1 hits a simulated 429 limit and hands off to Mock #2. Click Build Online!", "ok");
     }
 
     document.getElementById("studioMockBtn").onclick = loadMockDemo;
@@ -843,99 +892,128 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
 
     // Modal controls (backdrop click + Esc + Close button)
     const modal = document.getElementById("onlineKeysModal");
-    function openModal() {
-      document.getElementById("oModalMsg").textContent = "";
+    function openModal(initialMsg = "", initialKind = "info") {
+      showBox("oModalMsg", initialMsg, initialKind);
+      if (!document.getElementById("oConnModel").value.trim()) {
+        syncConnType();
+      }
       renderModalList();
       modal.classList.add("open");
     }
     function closeModal() { modal.classList.remove("open"); }
-    document.getElementById("openOnlineKeysBtn").onclick = openModal;
-    document.getElementById("studioAddAiBtn").onclick = openModal;
+    document.getElementById("openOnlineKeysBtn").onclick = () => openModal();
+    document.getElementById("studioAddAiBtn").onclick = () => openModal();
     document.getElementById("closeOnlineModalBtn").onclick = closeModal;
     modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && modal.classList.contains("open")) closeModal(); });
     document.getElementById("oConnType").addEventListener("change", syncConnType);
 
     document.getElementById("oFetchModelsBtn").onclick = async () => {
+      const btn = document.getElementById("oFetchModelsBtn");
       const name = document.getElementById("oConnType").value;
       const apiKey = document.getElementById("oConnKey").value;
       const baseUrl = document.getElementById("oConnBaseUrl").value.trim();
-      const msgEl = document.getElementById("oModalMsg");
-      msgEl.textContent = "Fetching models...";
-      const res = await api("/api/online/models", {
-        method: "POST",
-        body: JSON.stringify({ name, api_key: apiKey, base_url: baseUrl || null }),
+      showBox("oModalMsg", "Fetching models...", "info");
+      await withBusy(btn, "...", async () => {
+        try {
+          const res = await api("/api/online/models", {
+            method: "POST",
+            body: JSON.stringify({ name, api_key: apiKey, base_url: baseUrl || null }),
+          });
+          const dl = document.getElementById("oConnModelsList");
+          dl.innerHTML = "";
+          if (!res.ok || !res.models.length) {
+            showBox("oModalMsg", res.message || "No models returned.", "err");
+            return;
+          }
+          for (const m of res.models) {
+            const opt = document.createElement("option");
+            opt.value = m;
+            dl.appendChild(opt);
+          }
+          if (!document.getElementById("oConnModel").value.trim()) {
+            document.getElementById("oConnModel").value = res.models[0];
+          }
+          showBox("oModalMsg", `Loaded ${res.models.length} models.`, "ok");
+        } catch (err) {
+          showBox("oModalMsg", `Failed to fetch models: ${err.message}`, "err");
+        }
       });
-      const dl = document.getElementById("oConnModelsList");
-      dl.innerHTML = "";
-      if (!res.ok || !res.models.length) {
-        msgEl.textContent = res.message || "No models returned.";
-        return;
-      }
-      for (const m of res.models) {
-        const opt = document.createElement("option");
-        opt.value = m;
-        dl.appendChild(opt);
-      }
-      if (!document.getElementById("oConnModel").value.trim()) {
-        document.getElementById("oConnModel").value = res.models[0];
-      }
-      msgEl.textContent = `Loaded ${res.models.length} models.`;
     };
 
     document.getElementById("oTestBtn").onclick = async () => {
+      const btn = document.getElementById("oTestBtn");
       const name = document.getElementById("oConnType").value;
       const model = document.getElementById("oConnModel").value.trim();
       const apiKey = document.getElementById("oConnKey").value;
       const baseUrl = document.getElementById("oConnBaseUrl").value.trim();
-      const msgEl = document.getElementById("oModalMsg");
-      msgEl.textContent = "Testing...";
-      const res = await api("/api/online/test-connection", {
-        method: "POST",
-        body: JSON.stringify({ name, model, api_key: apiKey, base_url: baseUrl || null }),
+      showBox("oModalMsg", "Testing key...", "info");
+      await withBusy(btn, "Testing...", async () => {
+        try {
+          const res = await api("/api/online/test-connection", {
+            method: "POST",
+            body: JSON.stringify({ name, model, api_key: apiKey, base_url: baseUrl || null }),
+          });
+          showBox("oModalMsg", `${name}: ${res.ok ? "PASS" : "FAIL"} — ${res.message}`, res.ok ? "ok" : "err");
+        } catch (err) {
+          showBox("oModalMsg", `Test request failed: ${err.message}`, "err");
+        }
       });
-      msgEl.textContent = `${name}: ${res.ok ? "PASS" : "FAIL"} — ${res.message}`;
     };
 
     document.getElementById("oAddConnBtn").onclick = async () => {
+      const btn = document.getElementById("oAddConnBtn");
       const name = document.getElementById("oConnType").value;
       const label = document.getElementById("oConnLabel").value.trim();
       const model = document.getElementById("oConnModel").value.trim();
       const baseUrl = document.getElementById("oConnBaseUrl").value.trim();
       const apiKey = document.getElementById("oConnKey").value;
       const slots = Number(document.getElementById("oConnSlots").value) || 4;
-      const msgEl = document.getElementById("oModalMsg");
 
       if (name !== "mock" && !apiKey.trim()) {
-        msgEl.textContent = "Please paste an API key (or choose Mock).";
+        showBox("oModalMsg", "Please paste an API key (or choose Mock).", "err");
         return;
       }
       if (name === "custom" && !baseUrl) {
-        msgEl.textContent = "Please enter a Base URL for custom endpoints.";
+        showBox("oModalMsg", "Please enter a Base URL for custom endpoints.", "err");
         return;
       }
-      msgEl.textContent = "Testing & adding connection...";
-      const res = await api("/api/online/test-connection", {
-        method: "POST",
-        body: JSON.stringify({ name, model, api_key: apiKey, base_url: baseUrl || null }),
+      showBox("oModalMsg", "Testing & adding connection...", "info");
+      await withBusy(btn, "Adding...", async () => {
+        let res = { ok: false, message: "Key check did not complete." };
+        try {
+          res = await api("/api/online/test-connection", {
+            method: "POST",
+            body: JSON.stringify({ name, model, api_key: apiKey, base_url: baseUrl || null }),
+          });
+        } catch (err) {
+          res = { ok: false, message: err.message };
+        }
+        const entry = {
+          id: "b_" + Math.random().toString(16).slice(2, 10),
+          label: label || name.charAt(0).toUpperCase() + name.slice(1),
+          name,
+          model: model || (providerDefaults[name]?.default_model || name),
+          api_key: apiKey.trim(),
+          base_url: baseUrl || null,
+          enabled: true,
+          max_turns_per_slot: slots,
+          check_status: res.ok ? "passed" : "failed",
+          check_message: res.message,
+        };
+        connections.push(entry);
+        saveConnections();
+        renderAllConnections();
+        document.getElementById("oConnLabel").value = "";
+        document.getElementById("oConnKey").value = "";
+        if (res.ok) {
+          showBox("onlineNotice", `Added ${entry.label} (${entry.model}) — ready! Click Build Online to start.`, "ok");
+          closeModal();
+        } else {
+          showBox("oModalMsg", `Saved ${entry.label}, but key test failed: ${res.message}`, "err");
+          showBox("onlineNotice", `Saved ${entry.label} (test failed: ${res.message}). You can still replace the key or test again.`, "err");
+        }
       });
-      connections.push({
-        id: "b_" + Math.random().toString(16).slice(2, 10),
-        label: label || name.charAt(0).toUpperCase() + name.slice(1),
-        name,
-        model: model || (providerDefaults[name]?.default_model || name),
-        api_key: apiKey.trim(),
-        base_url: baseUrl || null,
-        enabled: true,
-        max_turns_per_slot: slots,
-        check_status: res.ok ? "passed" : "failed",
-        check_message: res.message,
-      });
-      saveConnections();
-      renderAllConnections();
-      document.getElementById("oConnLabel").value = "";
-      document.getElementById("oConnKey").value = "";
-      msgEl.textContent = `Added (${res.ok ? "PASS" : "FAIL"}): ${res.message}`;
     };
 
     function renderOnlinePayload(data) {
@@ -1024,20 +1102,20 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
           sel.value = prev;
         }
       } catch (err) {
-        const notice = document.getElementById("onlineNotice");
-        if (notice && !notice.textContent) {
-          notice.textContent = err.message;
-        }
+        showBox("onlineNotice", err.message, "err");
       }
     }
 
     async function runStepLoop(sessionId) {
       stepLoopActive = true;
       stopRequested = false;
-      const notice = document.getElementById("onlineNotice");
-      document.getElementById("onlineStartBtn").disabled = true;
+      const startBtn = document.getElementById("onlineStartBtn");
+      startBtn.disabled = true;
+      startBtn.textContent = "Building...";
       try {
+        let stepNum = 1;
         while (!stopRequested && currentSessionId === sessionId) {
+          showBox("onlineNotice", `Running step ${stepNum} — waiting for AI response...`, "info");
           const enabled = connections.filter((c) => c.enabled);
           const stepRes = await api(`/api/online/runs/${encodeURIComponent(sessionId)}/step`, {
             method: "POST",
@@ -1045,26 +1123,49 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
           });
           renderOnlinePayload(stepRes);
           if (stepRes.done || !stepRes.running) {
+            const st = stepRes.state?.status || "done";
+            showBox(
+              "onlineNotice",
+              st === "completed"
+                ? "Build completed! Inspect Generated Files or click Download Built Project (.zip)."
+                : (stepRes.state?.error_message || `Build finished with status: ${st}`),
+              st === "completed" ? "ok" : "err"
+            );
             break;
           }
+          stepNum += 1;
         }
       } catch (err) {
-        notice.textContent = err.message;
+        showBox("onlineNotice", `Step failed: ${err.message}`, "err");
       } finally {
         stepLoopActive = false;
-        document.getElementById("onlineStartBtn").disabled = false;
+        startBtn.disabled = false;
+        startBtn.textContent = "Build Online";
         await refreshRecentRuns();
       }
     }
 
     document.getElementById("onlineStartBtn").onclick = async () => {
       const goal = document.getElementById("onlineGoalInput").value.trim();
-      const notice = document.getElementById("onlineNotice");
-      if (!goal) { notice.textContent = "Please enter a project prompt."; return; }
+      const startBtn = document.getElementById("onlineStartBtn");
+      if (!goal) {
+        showBox("onlineNotice", "Please enter a project prompt above first.", "err");
+        document.getElementById("onlineGoalInput").focus();
+        return;
+      }
       const enabled = connections.filter((c) => c.enabled);
-      if (!enabled.length) { notice.textContent = "Add or enable at least one AI connection first."; return; }
-      notice.textContent = "";
+      if (!enabled.length) {
+        const msg = "No enabled AI connections yet — add an API key below (or close & click Load Mock Handoff Demo).";
+        showBox("onlineNotice", msg, "err");
+        openModal(msg, "info");
+        return;
+      }
+      showBox("onlineNotice", "Creating online build session...", "info");
+      document.getElementById("oStatStatus").textContent = "starting...";
+      document.getElementById("onlineTimeline").innerHTML = '<div class="hint">Creating online session and sending prompt to AI #1...</div>';
       document.getElementById("onlineFileContent").textContent = "Select a generated file to preview its contents.";
+      startBtn.disabled = true;
+      startBtn.textContent = "Starting...";
       try {
         const res = await api("/api/online/runs", {
           method: "POST",
@@ -1079,7 +1180,9 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
         renderOnlinePayload(res);
         await runStepLoop(res.session_id);
       } catch (err) {
-        notice.textContent = err.message;
+        showBox("onlineNotice", err.message, "err");
+        startBtn.disabled = false;
+        startBtn.textContent = "Build Online";
       }
     };
 
@@ -1088,20 +1191,20 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
       stopRequested = true;
       const res = await api(`/api/online/runs/${encodeURIComponent(currentSessionId)}/stop`, { method: "POST" });
       renderOnlinePayload(res);
+      showBox("onlineNotice", "Build stopped.", "info");
       await refreshRecentRuns();
     };
 
     document.getElementById("loadRecentRunBtn").onclick = async () => {
       const sid = document.getElementById("recentRunsSelect").value;
       if (!sid || stepLoopActive) return;
-      const notice = document.getElementById("onlineNotice");
-      notice.textContent = "";
+      showBox("onlineNotice", "");
       try {
         const data = await api(`/api/online/runs/${encodeURIComponent(sid)}`);
         currentSessionId = sid;
         renderOnlinePayload(data);
       } catch (err) {
-        notice.textContent = err.message;
+        showBox("onlineNotice", err.message, "err");
       }
     };
 
