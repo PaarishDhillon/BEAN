@@ -27,7 +27,7 @@ bean = "bean.cli:main"
 include = ["bean*"]
 
 [tool.setuptools.package-data]
-bean = ["web/static/*.html", "site/static/*.html"]
+bean = ["web/static/*.html", "site/static/*.html", "site/assets/*.exe"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

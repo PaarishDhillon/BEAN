@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Callable, TypeVar
 
 from fastapi import FastAPI, Header, HTTPException, Query
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from bean import __version__
@@ -37,6 +37,7 @@ from bean.site.store import SessionRecord, SessionStore, create_session_store
 from bean.tools import scan_workspace_files
 
 STATIC_DIR = Path(__file__).parent / "static"
+ASSETS_DIR = Path(__file__).parent / "assets"
 SUPABASE_ENV_KEYS = (
     "SUPABASE_URL",
     "SUPABASE_SERVICE_ROLE_KEY",
@@ -354,11 +355,35 @@ def create_site_app(
         hosted_models, _ = load_hosted_catalog()
         public_supa_url = normalize_supabase_origin(os.environ.get("SUPABASE_URL"))
         public_anon_key = _resolve_public_anon_key()
+        exe_url = clean_env_value(os.environ.get("BEAN_EXE_URL"))
+        standalone_exe = base_dir / "dist" / "Bean-win-x64.exe"
+        launcher_exe = (
+            ASSETS_DIR / "Bean-Setup.exe"
+            if (ASSETS_DIR / "Bean-Setup.exe").is_file()
+            else base_dir / "bean" / "site" / "assets" / "Bean-Setup.exe"
+        )
+        if exe_url:
+            exe_name, exe_size_kb, exe_kind = "Bean-win-x64.exe", None, "standalone-release"
+        elif standalone_exe.is_file():
+            exe_name = standalone_exe.name
+            exe_size_kb = round(standalone_exe.stat().st_size / 1024, 1)
+            exe_kind = "standalone"
+        elif launcher_exe.is_file():
+            exe_name = launcher_exe.name
+            exe_size_kb = round(launcher_exe.stat().st_size / 1024, 1)
+            exe_kind = "windows-launcher"
+        else:
+            exe_name, exe_size_kb, exe_kind = "Bean-Setup.exe", None, "unavailable"
+
         return {
             "version": __version__,
             "package_name": "bean-orchestrator.zip",
             "file_count": len(files),
             "size_kb": round(len(zip_bytes) / 1024, 1),
+            "exe_name": exe_name,
+            "exe_size_kb": exe_size_kb,
+            "exe_kind": exe_kind,
+            "exe_url": "/download/bean.exe",
             "storage_backend": session_store.backend_name,
             "auth_enabled": bool(public_supa_url and public_anon_key) or auth_verifier is not None,
             "supabase_url": public_supa_url if public_anon_key else "",
@@ -404,6 +429,35 @@ def create_site_app(
                 "Content-Disposition": 'attachment; filename="bean-orchestrator.zip"'
             },
         )
+
+    @app.get("/download/bean.exe", response_model=None)
+    def download_bean_exe() -> Response:
+        exe_url = clean_env_value(os.environ.get("BEAN_EXE_URL"))
+        if exe_url:
+            return RedirectResponse(url=exe_url, status_code=302)
+        standalone_exe = base_dir / "dist" / "Bean-win-x64.exe"
+        if standalone_exe.is_file():
+            return Response(
+                content=standalone_exe.read_bytes(),
+                media_type="application/vnd.microsoft.portable-executable",
+                headers={
+                    "Content-Disposition": f'attachment; filename="{standalone_exe.name}"'
+                },
+            )
+        launcher_exe = (
+            ASSETS_DIR / "Bean-Setup.exe"
+            if (ASSETS_DIR / "Bean-Setup.exe").is_file()
+            else base_dir / "bean" / "site" / "assets" / "Bean-Setup.exe"
+        )
+        if launcher_exe.is_file():
+            return Response(
+                content=launcher_exe.read_bytes(),
+                media_type="application/vnd.microsoft.portable-executable",
+                headers={
+                    "Content-Disposition": f'attachment; filename="{launcher_exe.name}"'
+                },
+            )
+        raise HTTPException(status_code=404, detail="Windows executable has not been built yet.")
 
     @app.post("/api/online/test-connection")
     def online_test_connection(req: OnlineTestRequest) -> dict[str, Any]:

@@ -38,6 +38,16 @@ python -m bean site --port 8080
 ```
 Then open `http://127.0.0.1:8080`.
 
+### Launch the Desktop App or Build `.exe`
+```powershell
+# Launch desktop dashboard locally (auto-opens browser)
+python -m bean.desktop
+
+# Compile Bean-Setup.exe launcher (or build standalone Bean-win-x64.exe with PyInstaller)
+python scripts/build_exe.py --launcher
+python scripts/build_exe.py
+```
+
 ### Run via CLI
 ```powershell
 # Start a build with Gemini falling back to Claude and ChatGPT if limits run out

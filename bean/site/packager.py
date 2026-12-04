@@ -32,7 +32,7 @@ EXCLUDED_FILE_NAMES = {
     ".env",
     "bean.config.json",
 }
-EXCLUDED_SUFFIXES = (".pyc", ".pyo", ".tmp", ".log", ".egg-info")
+EXCLUDED_SUFFIXES = (".pyc", ".pyo", ".tmp", ".log", ".egg-info", ".exe")
 
 
 def list_safe_bean_files(root_dir: Path) -> list[Path]:

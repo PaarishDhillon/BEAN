@@ -71,6 +71,7 @@ def test_download_zip_excludes_secrets_and_local_state(tmp_path: Path) -> None:
     assert not any("bean.config.json" in n for n in names)
     assert not any("projects/" in n for n in names)
     assert not any("__pycache__" in n for n in names)
+    assert not any(n.endswith(".exe") for n in names)
 
 
 def test_online_studio_isolates_keys_disables_shell_and_exports_project_zip(
@@ -649,3 +650,41 @@ def test_supabase_legacy_schema_fallback_preserves_security(tmp_path: Path) -> N
     user_list = client.get("/api/online/runs", headers={"Authorization": "Bearer alice-jwt"})
     assert user_list.status_code == 502
     assert "schema.sql" in user_list.json()["detail"]
+
+
+def test_download_windows_executable_and_redirect(tmp_path: Path, monkeypatch) -> None:
+    real_assets = (
+        Path(__file__).resolve().parent.parent / "bean" / "site" / "assets" / "Bean-Setup.exe"
+    )
+    assert real_assets.is_file()
+
+    app = create_site_app(
+        root_dir=tmp_path,
+        sessions_dir=tmp_path / "_sessions",
+        adapter_factory=_mock_factory,
+    )
+    client = TestClient(app)
+
+    info = client.get("/api/site/info").json()
+    assert info["exe_name"] == "Bean-Setup.exe"
+    assert info["exe_url"] == "/download/bean.exe"
+
+    exe_resp = client.get("/download/bean.exe")
+    assert exe_resp.status_code == 200
+    assert exe_resp.content[:2] == b"MZ"
+    assert "Bean-Setup.exe" in exe_resp.headers["content-disposition"]
+
+    # Standalone dist/Bean-win-x64.exe takes precedence when present
+    dist_dir = tmp_path / "dist"
+    dist_dir.mkdir()
+    (dist_dir / "Bean-win-x64.exe").write_bytes(b"MZ_FAKE_STANDALONE_EXE")
+    standalone_resp = client.get("/download/bean.exe")
+    assert standalone_resp.status_code == 200
+    assert standalone_resp.content == b"MZ_FAKE_STANDALONE_EXE"
+    assert "Bean-win-x64.exe" in standalone_resp.headers["content-disposition"]
+
+    # BEAN_EXE_URL redirects straight to GitHub Release asset when configured
+    monkeypatch.setenv("BEAN_EXE_URL", "https://github.com/PaarishDhillon/BEAN/releases/latest/download/Bean-win-x64.exe")
+    redir = client.get("/download/bean.exe", follow_redirects=False)
+    assert redir.status_code == 302
+    assert "Bean-win-x64.exe" in redir.headers["location"]
