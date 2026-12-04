@@ -201,21 +201,15 @@
       place-items: center;
       flex-shrink: 0;
     }
-    .app-shell.sidebar-collapsed .brand-text,
-    .app-shell.sidebar-collapsed .sb-hide-collapsed {
-      display: none !important;
-    }
-    .app-shell.sidebar-collapsed .sidebar-header {
-      justify-content: center;
-      padding: 0;
-    }
-    .app-shell.sidebar-collapsed .sb-collapse-btn {
-      display: none;
-    }
-    .app-shell.sidebar-collapsed .nav-row,
-    .app-shell.sidebar-collapsed .footer-row {
-      justify-content: center;
-      padding: 0;
+    @media (min-width: 901px) {
+      .app-shell.sidebar-collapsed .sidebar { width: 54px; }
+      .app-shell.sidebar-collapsed .brand-text,
+      .app-shell.sidebar-collapsed .sb-hide-collapsed,
+      .app-shell.sidebar-collapsed .sb-collapse-btn { display: none !important; }
+      .app-shell.sidebar-collapsed .sidebar-header { justify-content: center; padding: 0; }
+      .app-shell.sidebar-collapsed .nav-row,
+      .app-shell.sidebar-collapsed .footer-row { justify-content: center; padding: 0; }
+      .app-shell.sidebar-collapsed .desktop-expand-btn { display: inline-grid; }
     }
 
     .sb-search-wrap {
@@ -542,6 +536,7 @@
       background: var(--bg-surface-2);
       color: var(--text);
     }
+    .desktop-expand-btn { display: none; }
     .mobile-only { display: none; }
 
     /* Views */
@@ -870,12 +865,13 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      flex-wrap: wrap;
       flex-shrink: 0;
     }
     .board-grid {
       flex: 1;
       display: grid;
-      grid-template-columns: repeat(4, minmax(230px, 1fr));
+      grid-template-columns: repeat(4, minmax(150px, 1fr));
       overflow-x: auto;
       overflow-y: hidden;
       min-height: 0;
@@ -1171,6 +1167,7 @@
     }
     @media (max-width: 900px) {
       .mobile-only { display: inline-grid; }
+      .desktop-expand-btn { display: none !important; }
       .sidebar {
         position: fixed;
         left: 0;
@@ -1182,11 +1179,21 @@
       }
       .app-shell.sidebar-mobile-open .sidebar { transform: translateX(0); }
       .app-shell.sidebar-mobile-open .drawer-scrim { display: block; }
-      .app-shell.sidebar-mobile-open .brand-text,
-      .app-shell.sidebar-mobile-open .sb-hide-collapsed { display: initial !important; }
       .sb-collapse-btn { display: none; }
+      .board-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        overflow-y: auto;
+      }
+      .board-col { border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
       .grid-2 { grid-template-columns: 1fr; }
       .hero-heading h1 { font-size: 21px; }
+    }
+    @media (max-width: 640px) {
+      .topbar { padding: 0 10px; gap: 6px; }
+      .status-chip { display: none !important; }
+      .insp-btn-label { display: none; }
+      .segmented button { padding: 4px 8px; font-size: 11.5px; }
+      .board-grid { grid-template-columns: 1fr; }
     }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -1280,6 +1287,9 @@
           <button type="button" class="icon-btn mobile-only" id="mobileMenuBtn" title="Menu">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
           </button>
+          <button type="button" class="icon-btn desktop-expand-btn" id="desktopSidebarExpandBtn" title="Expand sidebar">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+          </button>
           <span class="topbar-title" id="topbarTitle">New Build</span>
           <span class="status-chip" id="topbarStatusChip">
             <span class="st-dot" id="topbarStatusDot"></span>
@@ -1294,7 +1304,7 @@
           </div>
           <button type="button" id="toggleInspectorBtn" title="Toggle Inspector Panel">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
-            <span>Inspector</span>
+            <span class="insp-btn-label">Inspector</span>
             <span class="nav-badge" id="inspFileBadge" style="display:none;">0</span>
           </button>
           <button type="button" class="primary" id="topbarNewTaskBtn">+ Task</button>
@@ -2282,16 +2292,27 @@
 
       // Relay Workers Card (inspired directly by ao_orch.jpg!)
       const activeIdx = Number(s.active_provider_index || 0);
-      const exhaustedSet = new Set(s.exhausted_providers || []);
-      const providers = s.providers || [];
+      const exhaustedRaw = s.exhausted_providers;
+      const exhaustedSet = Array.isArray(exhaustedRaw)
+        ? new Set(exhaustedRaw)
+        : new Set(exhaustedRaw && typeof exhaustedRaw === "object" ? Object.keys(exhaustedRaw) : []);
+      const handedOffFrom = new Set((Array.isArray(s.handoffs) ? s.handoffs : []).map((h) => h.from_provider));
+      const providers = Array.isArray(s.providers) ? s.providers : [];
       const wRows = document.getElementById("relayWorkerRows");
       if (!providers.length) {
         wRows.innerHTML = '<div class="relay-worker-row"><span class="hint">Single agent session</span></div>';
       } else {
         wRows.innerHTML = providers.map((p, idx) => {
           const pName = p.label || p.name;
+          const pKey = p.id ? `${p.id}:${p.name}:${p.model}` : `${p.name}:${p.model}`;
           const isCurrent = idx === activeIdx;
-          const isExhausted = exhaustedSet.has(p.id) || exhaustedSet.has(p.name) || exhaustedSet.has(pName);
+          const isExhausted =
+            exhaustedSet.has(p.id) ||
+            exhaustedSet.has(p.name) ||
+            exhaustedSet.has(pName) ||
+            exhaustedSet.has(`${p.name}:${p.model}`) ||
+            exhaustedSet.has(pKey) ||
+            handedOffFrom.has(pName);
           let stHtml = '<span class="hint">Standby</span>';
           if (running && isCurrent) {
             stHtml = '<span style="display:inline-flex;align-items:center;gap:6px;color:var(--st-working);"><span class="st-spinner"></span> Working</span>';
@@ -2615,6 +2636,10 @@
       const shell = document.getElementById("appShell");
       const collapsed = shell.classList.toggle("sidebar-collapsed");
       localStorage.setItem(SHELL_PREF_KEY, collapsed ? "1" : "0");
+    };
+    document.getElementById("desktopSidebarExpandBtn").onclick = () => {
+      document.getElementById("appShell").classList.remove("sidebar-collapsed");
+      localStorage.setItem(SHELL_PREF_KEY, "0");
     };
     document.getElementById("brandHomeBtn").onclick = () => {
       if (document.getElementById("appShell").classList.contains("sidebar-collapsed")) {
