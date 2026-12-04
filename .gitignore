@@ -1,0 +1,16 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Secrets & local runtime state
+.env
+bean.config.json
+.bean/
+projects/
+.vercel/

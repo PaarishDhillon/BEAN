@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bean-orchestrator"
+version = "0.1.0"
+description = "Multi-AI project-building orchestrator with automatic limit detection and seamless context handoff across Gemini, Claude, ChatGPT, and OpenRouter."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+    "httpx>=0.27.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+bean = "bean.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["bean*"]
+
+[tool.setuptools.package-data]
+bean = ["web/static/*.html", "site/static/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

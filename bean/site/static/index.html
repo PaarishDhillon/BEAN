@@ -1,0 +1,1126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bean — Multi-AI Project Builder & Automatic Limit Handoff</title>
+  <style>
+    :root {
+      --bg: #090d14;
+      --surface: #111824;
+      --surface-2: #182233;
+      --border: #25334a;
+      --text: #e8eef7;
+      --muted: #93a3ba;
+      --accent: #6aa9ff;
+      --accent-2: #957cff;
+      --ok: #3ad29f;
+      --warn: #f5b041;
+      --err: #ff6b78;
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: radial-gradient(circle at 15% 0%, rgba(106,169,255,0.10), transparent 40%), var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 1320px; margin: 0 auto; padding: 0 22px; }
+
+    /* Nav */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(12px);
+      background: rgba(9, 13, 20, 0.85);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 0;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 17px;
+    }
+    .brand-badge {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #07101d;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-size: 12px;
+      letter-spacing: 0.6px;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .nav-links a:hover { color: var(--text); }
+    .nav-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+    button, .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 15px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    button:hover, .btn:hover { border-color: var(--accent); }
+    button.primary, .btn.primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #07101d;
+      border: none;
+    }
+    button.primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.small { padding: 5px 9px; font-size: 12px; }
+
+    /* Hero */
+    .hero {
+      padding: 58px 0 42px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 32px;
+      align-items: center;
+    }
+    @media (max-width: 960px) {
+      .hero { grid-template-columns: 1fr; padding: 36px 0; }
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(106,169,255,0.12);
+      border: 1px solid rgba(106,169,255,0.3);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+    h1 {
+      font-size: clamp(30px, 4.2vw, 48px);
+      line-height: 1.12;
+      margin: 0 0 14px;
+      letter-spacing: -0.02em;
+    }
+    .lead {
+      color: var(--muted);
+      font-size: 16px;
+      margin: 0 0 24px;
+      max-width: 610px;
+    }
+    .hero-cta { display: flex; gap: 12px; flex-wrap: wrap; }
+
+    .flow-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .flow-step {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+    .flow-step:last-child { margin-bottom: 0; }
+    .flow-num {
+      min-width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: rgba(106,169,255,0.16);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .flow-step.warn { border-color: rgba(245,176,65,0.5); }
+    .flow-step.ok { border-color: rgba(58,210,159,0.5); }
+
+    section { padding: 36px 0; }
+    .section-title { font-size: 24px; margin: 0 0 8px; }
+    .section-sub { color: var(--muted); margin: 0 0 22px; font-size: 14px; }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    @media (max-width: 860px) { .grid-3 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 16px; }
+    .card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+
+    /* Online Studio */
+    .studio-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: rgba(58, 210, 159, 0.08);
+      border: 1px solid rgba(58, 210, 159, 0.28);
+      border-radius: 10px;
+      padding: 11px 15px;
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+    .studio-grid {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 980px) { .studio-grid { grid-template-columns: 1fr; } }
+
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 5px;
+    }
+    textarea, input[type="text"], input[type="password"], input[type="number"], select {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+    textarea { min-height: 96px; resize: vertical; }
+    .field { margin-top: 11px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .hint { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+    .actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--muted); }
+    .dot.ok { background: var(--ok); }
+    .dot.warn { background: var(--warn); }
+    .dot.err { background: var(--err); }
+
+    .provider-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+    .provider-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .provider-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .provider-name { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; }
+    .provider-controls { display: flex; gap: 4px; }
+    .provider-sub { display: grid; grid-template-columns: 1fr 68px; gap: 6px; }
+    .provider-sub input { padding: 5px 8px; font-size: 12px; font-family: var(--mono); }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 780px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+    .stat-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; }
+    .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .stat-val { font-size: 14px; font-weight: 700; margin-top: 2px; word-break: break-word; }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .tab { background: transparent; border: 1px solid transparent; color: var(--muted); padding: 6px 12px; }
+    .tab.active { background: var(--surface-2); border-color: var(--border); color: var(--text); }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    .timeline { display: flex; flex-direction: column; gap: 10px; max-height: 480px; overflow-y: auto; }
+    .event-card { background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 11px 13px; }
+    .event-card.handoff { border-color: var(--warn); background: rgba(245,176,65,0.08); }
+    .event-card.error { border-color: var(--err); background: rgba(255,107,120,0.08); }
+    .event-card.finish { border-color: var(--ok); background: rgba(58,210,159,0.08); }
+    .event-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .tool-chip {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 11px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 2px 7px;
+      margin: 3px 4px 0 0;
+    }
+
+    pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 0;
+    }
+    .files-split { display: grid; grid-template-columns: 220px 1fr; gap: 12px; min-height: 300px; }
+    @media (max-width: 780px) { .files-split { grid-template-columns: 1fr; } }
+    .file-list { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 6px; max-height: 420px; overflow-y: auto; }
+    .file-btn { display: block; width: 100%; text-align: left; background: transparent; border: none; padding: 6px 8px; font-family: var(--mono); font-size: 12px; color: var(--text); border-radius: 6px; }
+    .file-btn:hover { background: var(--surface-2); color: var(--accent); }
+
+    /* Download section */
+    .download-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    @media (max-width: 860px) { .download-grid { grid-template-columns: 1fr; } }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 12px; text-transform: uppercase; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 60;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 560px;
+      padding: 20px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal h2 { margin: 0 0 10px; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 24px 0 36px;
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 28px;
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="container nav-inner">
+      <div class="brand">
+        <span class="brand-badge">BEAN</span>
+        <span>Multi-AI Orchestrator</span>
+      </div>
+      <div class="nav-links">
+        <a href="#how-it-works">How It Works</a>
+        <a href="#studio">Online Studio</a>
+        <a href="#download">Download</a>
+      </div>
+      <div class="nav-actions">
+        <a class="btn" href="#studio">Try Online</a>
+        <a class="btn primary" href="/download/bean.zip">Download Bean (.zip)</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container">
+    <section class="hero">
+      <div>
+        <div class="eyebrow">Multi-AI Relay · Automatic Limit Handoff</div>
+        <h1>One Prompt. Multiple AIs. Zero Lost Progress.</h1>
+        <p class="lead">
+          Bean connects your AI accounts—Gemini, Claude, ChatGPT, OpenRouter, or custom OpenAI-compatible endpoints—to build one project together. When one model hits a rate or quota limit, Bean saves its work and hands off seamlessly to the next AI.
+        </p>
+        <div class="hero-cta">
+          <a class="btn primary" href="#studio">Use Bean Online</a>
+          <a class="btn" href="/download/bean.zip">Download Bean (.zip)</a>
+          <button type="button" id="heroDemoBtn">Run Mock Handoff Demo</button>
+        </div>
+      </div>
+
+      <div class="flow-card">
+        <div class="flow-step">
+          <div class="flow-num">1</div>
+          <div>
+            <strong>Give One Project Prompt</strong>
+            <div class="hint">Describe the app or code you want built and pick your ordered AI chain.</div>
+          </div>
+        </div>
+        <div class="flow-step">
+          <div class="flow-num">2</div>
+          <div>
+            <strong>AI #1 Builds Directly in Workspace</strong>
+            <div class="hint">Creates files, edits code, and records progress after every turn.</div>
+          </div>
+        </div>
+        <div class="flow-step warn">
+          <div class="flow-num">3</div>
+          <div>
+            <strong>Limit Hit? Automatic HANDOFF.md</strong>
+            <div class="hint">On HTTP 429 / 402 / quota or turn slot end, Bean compiles workspace files + last response.</div>
+          </div>
+        </div>
+        <div class="flow-step ok">
+          <div class="flow-num">4</div>
+          <div>
+            <strong>AI #2 Picks Up & Completes</strong>
+            <div class="hint">Continues from existing files without restarting—giving you the finished project.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="how-it-works">
+      <h2 class="section-title">Built for Reliable Multi-AI Collaboration</h2>
+      <p class="section-sub">Whether you test in the browser or run locally on your machine, every AI sees the same files and handoff brief.</p>
+      <div class="grid-3">
+        <div class="card">
+          <h3>Automatic Limit Detection</h3>
+          <p>Detects HTTP <code>429</code> rate limits, <code>402</code> credit limits, Anthropic credit/overload errors, context limits, and temporary <code>503</code> spikes with retries and cooldowns.</p>
+        </div>
+        <div class="card">
+          <h3>Resumable <code>HANDOFF.md</code></h3>
+          <p>Snapshots the original goal, file tree, touched files, recent command outcomes, and the previous AI's last notes so the next model resumes cleanly.</p>
+        </div>
+        <div class="card">
+          <h3>Unlimited Connections</h3>
+          <p>Add as many API keys or accounts as you want—even multiple keys for the same provider or model—and reorder or test them live before building.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="studio">
+      <h2 class="section-title">Use Bean Online (Browser Studio)</h2>
+      <p class="section-sub">Try the built-in Mock Handoff Demo immediately, or bring your own API keys to build and download a project right from your browser.</p>
+
+      <div class="studio-banner">
+        <div>
+          <strong>Privacy & Sandbox Notice:</strong> Your API keys stay in your browser (<code>localStorage</code>) and are never saved to the server or database. Shell execution is disabled online; download your generated project as a <code>.zip</code>.
+          <span id="storageBadge" class="tool-chip" style="margin-left:6px;">Store: checking...</span>
+        </div>
+        <button type="button" class="small" id="openOnlineKeysBtn">Manage Browser Keys</button>
+      </div>
+
+      <div class="studio-grid">
+        <div class="card">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <button type="button" class="small" id="studioMockBtn">Load Mock Handoff Demo (No Keys Needed)</button>
+          </div>
+
+          <label for="onlineGoalInput">Project Prompt</label>
+          <textarea id="onlineGoalInput" placeholder="Describe the files, app, or scripts you want the AI models to build..."></textarea>
+
+          <div class="row">
+            <div>
+              <label for="onlineStrategySelect">Strategy</label>
+              <select id="onlineStrategySelect">
+                <option value="failover">Failover on Limit</option>
+                <option value="round_robin">Round-Robin (Turn by Turn)</option>
+              </select>
+            </div>
+            <div>
+              <label for="onlineStepsInput">Max Steps (1–50)</label>
+              <input id="onlineStepsInput" type="number" min="1" max="50" value="25" />
+            </div>
+          </div>
+
+          <div class="field">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <label style="margin:0;">Your Browser AI Pipeline</label>
+              <button type="button" class="small" id="studioAddAiBtn">+ Add AI</button>
+            </div>
+            <div id="onlineProviderList" class="provider-list"></div>
+          </div>
+
+          <div class="actions">
+            <button type="button" class="primary" id="onlineStartBtn">Build Online</button>
+            <button type="button" id="onlineStopBtn" style="display:none;border-color:var(--err);color:var(--err);">Stop</button>
+            <a class="btn" id="onlineDownloadProjectBtn" href="#" style="display:none;">Download Built Project (.zip)</a>
+          </div>
+          <div id="onlineNotice" class="hint"></div>
+
+          <div class="field" style="margin-top:14px;">
+            <label for="recentRunsSelect">Recent Online Sessions</label>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <select id="recentRunsSelect">
+                <option value="">Select a saved online build...</option>
+              </select>
+              <button type="button" class="small" id="loadRecentRunBtn">Load</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="stats-grid">
+            <div class="stat-box"><div class="stat-label">Status</div><div class="stat-val" id="oStatStatus">Idle</div></div>
+            <div class="stat-box"><div class="stat-label">Active AI</div><div class="stat-val" id="oStatActive">-</div></div>
+            <div class="stat-box"><div class="stat-label">Steps</div><div class="stat-val" id="oStatSteps">0 / 0</div></div>
+            <div class="stat-box"><div class="stat-label">Handoffs</div><div class="stat-val" id="oStatHandoffs">0</div></div>
+            <div class="stat-box"><div class="stat-label">Files</div><div class="stat-val" id="oStatFiles">0</div></div>
+          </div>
+
+          <div class="tabs">
+            <button type="button" class="tab active" data-otab="relay">Live Relay & Handoffs</button>
+            <button type="button" class="tab" data-otab="result">Final Result</button>
+            <button type="button" class="tab" data-otab="files">Generated Files</button>
+            <button type="button" class="tab" data-otab="handoff">HANDOFF.md</button>
+          </div>
+
+          <div id="otab-relay" class="tab-pane active">
+            <div id="onlineTimeline" class="timeline">
+              <div class="hint">Click <strong>Load Mock Handoff Demo</strong> or add your AI keys and click <strong>Build Online</strong>.</div>
+            </div>
+          </div>
+          <div id="otab-result" class="tab-pane"><pre id="onlineFinalView">No completed output yet.</pre></div>
+          <div id="otab-files" class="tab-pane">
+            <div class="files-split">
+              <div id="onlineFileTree" class="file-list"><div class="hint" style="padding:8px;">No files yet.</div></div>
+              <pre id="onlineFileContent">Select a generated file to preview its contents.</pre>
+            </div>
+          </div>
+          <div id="otab-handoff" class="tab-pane"><pre id="onlineHandoffView">No handoff brief generated yet.</pre></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="download">
+      <h2 class="section-title">Download & Run Bean Locally</h2>
+      <p class="section-sub">Want shell command execution (running pytest/npm builds), local <code>.env</code> persistence, and direct editing in your own project folders? Download the full Bean package.</p>
+
+      <div class="download-grid">
+        <div class="card">
+          <h3>Download Clean Source Package</h3>
+          <p id="bundleMeta" style="margin-bottom:14px;">Loading package info...</p>
+          <a class="btn primary" href="/download/bean.zip">Download bean-orchestrator.zip</a>
+          <p class="hint" style="margin-top:10px;">Clean distribution archive—excludes <code>.env</code>, saved configs, virtual environments, and local run folders.</p>
+
+          <table>
+            <thead>
+              <tr><th>Capability</th><th>Online Studio</th><th>Local Download</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Multi-AI limit handoff & <code>HANDOFF.md</code></td><td>Yes</td><td>Yes</td></tr>
+              <tr><td>Add unlimited BYOK keys</td><td>Browser session</td><td>Local <code>.env</code></td></tr>
+              <tr><td>Generate & download project files</td><td>Yes (.zip)</td><td>Direct disk + CLI</td></tr>
+              <tr><td>Run shell tests / builds</td><td>Disabled (safety)</td><td>Enabled (toggleable)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3>Local Quickstart</h3>
+          <label>1. Unzip and install (Python 3.11+)</label>
+          <pre>python -m venv .venv
+# Windows PowerShell:
+.\.venv\Scripts\Activate.ps1
+# macOS / Linux:
+# source .venv/bin/activate
+
+pip install -e .</pre>
+          <div class="field">
+            <label>2. Launch your private local dashboard or CLI</label>
+            <pre># Web dashboard (with local .env key storage & command runner)
+python -m bean ui --port 8000
+
+# Or run straight from CLI
+python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my_app --providers gemini,openrouter</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      Bean Multi-AI Orchestrator · Built for seamless sequential AI collaboration across provider limits.
+    </footer>
+  </div>
+
+  <!-- Browser-Only Connections Modal (click outside or press Esc to close) -->
+  <div id="onlineKeysModal" class="modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="onlineModalTitle">
+      <h2>
+        <span id="onlineModalTitle">Browser AI Connections</span>
+        <button type="button" class="small" id="closeOnlineModalBtn">Close</button>
+      </h2>
+      <p class="hint" style="margin-bottom:12px;">
+        Keys added here stay in your browser's <code>localStorage</code> and are never stored on the server. Click outside this box or press <code>Esc</code> to close.
+      </p>
+
+      <div class="field">
+        <label>Your Connections (<span id="oConnCount">0</span>)</label>
+        <div id="oModalConnList" class="provider-list"></div>
+      </div>
+
+      <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+
+      <h3 style="font-size:14px;margin:0 0 8px;">Add AI Connection</h3>
+      <div class="row">
+        <div>
+          <label for="oConnType">Provider Format</label>
+          <select id="oConnType">
+            <option value="gemini">Google Gemini</option>
+            <option value="claude">Anthropic Claude</option>
+            <option value="openai">OpenAI / ChatGPT</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="opencode">OpenCode Zen</option>
+            <option value="custom">Custom OpenAI-Compatible URL</option>
+            <option value="mock">Mock (Local Test)</option>
+          </select>
+        </div>
+        <div>
+          <label for="oConnLabel">Label</label>
+          <input id="oConnLabel" type="text" placeholder="e.g. Gemini Primary" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="oConnModel">Model ID</label>
+          <div style="display:flex;gap:6px;">
+            <input id="oConnModel" type="text" list="oConnModelsList" placeholder="Enter or fetch model ID" />
+            <button type="button" class="small" id="oFetchModelsBtn">Fetch</button>
+          </div>
+          <datalist id="oConnModelsList"></datalist>
+        </div>
+        <div>
+          <label for="oConnSlots">Turns per Slot</label>
+          <input id="oConnSlots" type="number" min="1" max="15" value="4" />
+        </div>
+      </div>
+
+      <div class="field" id="oBaseUrlRow" style="display:none;">
+        <label for="oConnBaseUrl">Base URL</label>
+        <input id="oConnBaseUrl" type="text" placeholder="https://api.example.com/v1" />
+      </div>
+
+      <div class="field" id="oKeyRow">
+        <label for="oConnKey">API Key</label>
+        <input id="oConnKey" type="password" placeholder="Paste your API key" autocomplete="off" />
+      </div>
+
+      <div id="oModalMsg" class="hint" style="margin-top:10px;"></div>
+      <div class="actions">
+        <button type="button" id="oTestBtn">Test Key</button>
+        <button type="button" class="primary" id="oAddConnBtn">Add Connection</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "bean_online_connections_v1";
+    let connections = [];
+    let providerDefaults = {};
+    let currentSessionId = "";
+    let stepLoopActive = false;
+    let stopRequested = false;
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { "Content-Type": "application/json" },
+        ...opts,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Request failed");
+      return data;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function saveConnections() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(connections));
+    }
+
+    function loadConnections() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        connections = raw ? JSON.parse(raw) : [];
+      } catch {
+        connections = [];
+      }
+    }
+
+    function maskKey(k) {
+      if (!k) return "no key";
+      if (k.length <= 8) return "****";
+      return `${k.slice(0, 4)}...${k.slice(-4)}`;
+    }
+
+    function statusMeta(c) {
+      if (c.name === "mock") return { cls: "ok", text: "mock", tip: "Mock test provider" };
+      if (!c.api_key) return { cls: "err", text: "no key", tip: "Missing API key" };
+      if (c.check_status === "passed") return { cls: "ok", text: "ready", tip: c.check_message || "Verified" };
+      if (c.check_status === "failed") return { cls: "err", text: "failed", tip: c.check_message || "Failed test" };
+      return { cls: "warn", text: "untested", tip: "Not tested yet" };
+    }
+
+    function renderAllConnections() {
+      renderPipeline();
+      renderModalList();
+    }
+
+    function renderPipeline() {
+      const list = document.getElementById("onlineProviderList");
+      if (!connections.length) {
+        list.innerHTML = '<div class="hint" style="padding:10px;border:1px dashed var(--border);border-radius:8px;">No AI connections added. Click <strong>+ Add AI</strong> or <strong>Load Mock Handoff Demo</strong>.</div>';
+        return;
+      }
+      list.innerHTML = connections.map((c, idx) => {
+        const st = statusMeta(c);
+        const disp = c.label || c.name;
+        return `
+          <div class="provider-item">
+            <div class="provider-top">
+              <div class="provider-name">
+                <input type="checkbox" ${c.enabled ? "checked" : ""} onchange="oToggle(${idx}, this.checked)" style="width:auto;" />
+                <span>${escapeHtml(disp)}</span>
+                <span class="dot ${st.cls}" title="${escapeHtml(st.tip)}"></span>
+              </div>
+              <div class="provider-controls">
+                <button type="button" class="small" onclick="oMove(${idx}, -1)" ${idx === 0 ? "disabled" : ""}>↑</button>
+                <button type="button" class="small" onclick="oMove(${idx}, 1)" ${idx === connections.length - 1 ? "disabled" : ""}>↓</button>
+                <button type="button" class="small" onclick="oDelete(${idx})">×</button>
+              </div>
+            </div>
+            <div class="provider-sub">
+              <input type="text" value="${escapeHtml(c.model)}" onchange="oModel(${idx}, this.value)" title="Model ID" />
+              <input type="number" min="1" max="15" value="${c.max_turns_per_slot}" onchange="oSlot(${idx}, this.value)" title="Turns per slot" />
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderModalList() {
+      const list = document.getElementById("oModalConnList");
+      document.getElementById("oConnCount").textContent = String(connections.length);
+      if (!connections.length) {
+        list.innerHTML = '<div class="hint">No connections in your browser yet.</div>';
+        return;
+      }
+      list.innerHTML = "";
+      connections.forEach((c, idx) => {
+        const st = statusMeta(c);
+        const item = document.createElement("div");
+        item.className = "provider-item";
+        const keyStr = c.name === "mock" ? "local mock" : maskKey(c.api_key);
+        item.innerHTML = `
+          <div class="provider-top">
+            <div class="provider-name">
+              <span class="dot ${st.cls}" title="${escapeHtml(st.tip)}"></span>
+              <span>${escapeHtml(c.label || c.name)}</span>
+              <span class="hint">(${escapeHtml(c.name)} · ${escapeHtml(c.model)} · ${escapeHtml(keyStr)} · ${escapeHtml(st.text)})</span>
+            </div>
+            <div class="provider-controls">
+              <button type="button" class="small" data-ot>Test</button>
+              <button type="button" class="small" data-od style="color:var(--err);">Remove</button>
+            </div>
+          </div>
+        `;
+        item.querySelector("[data-ot]").addEventListener("click", () => testConnIndex(idx));
+        item.querySelector("[data-od]").addEventListener("click", () => window.oDelete(idx));
+        list.appendChild(item);
+      });
+    }
+
+    window.oToggle = (idx, v) => { connections[idx].enabled = v; saveConnections(); };
+    window.oModel = (idx, v) => {
+      connections[idx].model = v.trim();
+      connections[idx].check_status = "untested";
+      saveConnections();
+      renderAllConnections();
+    };
+    window.oSlot = (idx, v) => { connections[idx].max_turns_per_slot = Number(v) || 4; saveConnections(); };
+    window.oMove = (idx, dir) => {
+      const t = idx + dir;
+      if (t < 0 || t >= connections.length) return;
+      [connections[idx], connections[t]] = [connections[t], connections[idx]];
+      saveConnections();
+      renderAllConnections();
+    };
+    window.oDelete = (idx) => {
+      connections.splice(idx, 1);
+      saveConnections();
+      renderAllConnections();
+    };
+
+    async function testConnIndex(idx) {
+      const c = connections[idx];
+      const msgEl = document.getElementById("oModalMsg");
+      msgEl.textContent = `Testing ${c.label || c.name}...`;
+      const res = await api("/api/online/test-connection", {
+        method: "POST",
+        body: JSON.stringify({ name: c.name, model: c.model, api_key: c.api_key, base_url: c.base_url || null }),
+      });
+      c.check_status = res.ok ? "passed" : "failed";
+      c.check_message = res.message;
+      saveConnections();
+      renderAllConnections();
+      msgEl.textContent = `${c.label || c.name}: ${res.ok ? "PASS" : "FAIL"} — ${res.message}`;
+    }
+
+    function syncConnType() {
+      const t = document.getElementById("oConnType").value;
+      const meta = providerDefaults[t] || {};
+      document.getElementById("oConnModel").value = meta.default_model || "";
+      document.getElementById("oBaseUrlRow").style.display = t === "custom" ? "block" : "none";
+      document.getElementById("oKeyRow").style.display = t === "mock" ? "none" : "block";
+    }
+
+    function loadMockDemo() {
+      document.getElementById("onlineGoalInput").value = "Build a starter Python greeting app with a README.";
+      connections = [
+        { id: "mock_1", label: "Mock AI #1 (Hits 429)", name: "mock", model: "mock-limit-demo", api_key: "", enabled: true, max_turns_per_slot: 4 },
+        { id: "mock_2", label: "Mock AI #2 (Continues)", name: "mock", model: "mock-project-builder", api_key: "", enabled: true, max_turns_per_slot: 4 },
+      ];
+      saveConnections();
+      renderAllConnections();
+      document.getElementById("onlineNotice").textContent = "Loaded 2 mock AIs: Mock #1 hits a simulated 429 limit and hands off to Mock #2.";
+    }
+
+    document.getElementById("studioMockBtn").onclick = loadMockDemo;
+    document.getElementById("heroDemoBtn").onclick = () => {
+      loadMockDemo();
+      document.getElementById("studio").scrollIntoView({ behavior: "smooth" });
+    };
+
+    // Modal controls (backdrop click + Esc + Close button)
+    const modal = document.getElementById("onlineKeysModal");
+    function openModal() {
+      document.getElementById("oModalMsg").textContent = "";
+      renderModalList();
+      modal.classList.add("open");
+    }
+    function closeModal() { modal.classList.remove("open"); }
+    document.getElementById("openOnlineKeysBtn").onclick = openModal;
+    document.getElementById("studioAddAiBtn").onclick = openModal;
+    document.getElementById("closeOnlineModalBtn").onclick = closeModal;
+    modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && modal.classList.contains("open")) closeModal(); });
+    document.getElementById("oConnType").addEventListener("change", syncConnType);
+
+    document.getElementById("oFetchModelsBtn").onclick = async () => {
+      const name = document.getElementById("oConnType").value;
+      const apiKey = document.getElementById("oConnKey").value;
+      const baseUrl = document.getElementById("oConnBaseUrl").value.trim();
+      const msgEl = document.getElementById("oModalMsg");
+      msgEl.textContent = "Fetching models...";
+      const res = await api("/api/online/models", {
+        method: "POST",
+        body: JSON.stringify({ name, api_key: apiKey, base_url: baseUrl || null }),
+      });
+      const dl = document.getElementById("oConnModelsList");
+      dl.innerHTML = "";
+      if (!res.ok || !res.models.length) {
+        msgEl.textContent = res.message || "No models returned.";
+        return;
+      }
+      for (const m of res.models) {
+        const opt = document.createElement("option");
+        opt.value = m;
+        dl.appendChild(opt);
+      }
+      if (!document.getElementById("oConnModel").value.trim()) {
+        document.getElementById("oConnModel").value = res.models[0];
+      }
+      msgEl.textContent = `Loaded ${res.models.length} models.`;
+    };
+
+    document.getElementById("oTestBtn").onclick = async () => {
+      const name = document.getElementById("oConnType").value;
+      const model = document.getElementById("oConnModel").value.trim();
+      const apiKey = document.getElementById("oConnKey").value;
+      const baseUrl = document.getElementById("oConnBaseUrl").value.trim();
+      const msgEl = document.getElementById("oModalMsg");
+      msgEl.textContent = "Testing...";
+      const res = await api("/api/online/test-connection", {
+        method: "POST",
+        body: JSON.stringify({ name, model, api_key: apiKey, base_url: baseUrl || null }),
+      });
+      msgEl.textContent = `${name}: ${res.ok ? "PASS" : "FAIL"} — ${res.message}`;
+    };
+
+    document.getElementById("oAddConnBtn").onclick = async () => {
+      const name = document.getElementById("oConnType").value;
+      const label = document.getElementById("oConnLabel").value.trim();
+      const model = document.getElementById("oConnModel").value.trim();
+      const baseUrl = document.getElementById("oConnBaseUrl").value.trim();
+      const apiKey = document.getElementById("oConnKey").value;
+      const slots = Number(document.getElementById("oConnSlots").value) || 4;
+      const msgEl = document.getElementById("oModalMsg");
+
+      if (name !== "mock" && !apiKey.trim()) {
+        msgEl.textContent = "Please paste an API key (or choose Mock).";
+        return;
+      }
+      if (name === "custom" && !baseUrl) {
+        msgEl.textContent = "Please enter a Base URL for custom endpoints.";
+        return;
+      }
+      msgEl.textContent = "Testing & adding connection...";
+      const res = await api("/api/online/test-connection", {
+        method: "POST",
+        body: JSON.stringify({ name, model, api_key: apiKey, base_url: baseUrl || null }),
+      });
+      connections.push({
+        id: "b_" + Math.random().toString(16).slice(2, 10),
+        label: label || name.charAt(0).toUpperCase() + name.slice(1),
+        name,
+        model: model || (providerDefaults[name]?.default_model || name),
+        api_key: apiKey.trim(),
+        base_url: baseUrl || null,
+        enabled: true,
+        max_turns_per_slot: slots,
+        check_status: res.ok ? "passed" : "failed",
+        check_message: res.message,
+      });
+      saveConnections();
+      renderAllConnections();
+      document.getElementById("oConnLabel").value = "";
+      document.getElementById("oConnKey").value = "";
+      msgEl.textContent = `Added (${res.ok ? "PASS" : "FAIL"}): ${res.message}`;
+    };
+
+    function renderOnlinePayload(data) {
+      const s = data.state || {};
+      const running = Boolean(data.running) && !stopRequested;
+      if (data.storage_backend) {
+        document.getElementById("storageBadge").textContent = `Store: ${data.storage_backend}`;
+      }
+      document.getElementById("oStatStatus").textContent = running ? "running..." : (s.status || "idle");
+      document.getElementById("oStatActive").textContent = s.last_provider || (s.providers?.[s.active_provider_index || 0]?.label || "-");
+      document.getElementById("oStatSteps").textContent = `${s.step_count || 0} / ${s.max_total_steps || 0}`;
+      document.getElementById("oStatHandoffs").textContent = String((s.handoffs || []).length);
+      document.getElementById("oStatFiles").textContent = String((data.files || []).length);
+
+      document.getElementById("onlineStartBtn").disabled = stepLoopActive;
+      document.getElementById("onlineStopBtn").style.display = running ? "inline-flex" : "none";
+      const dlBtn = document.getElementById("onlineDownloadProjectBtn");
+      if (data.files && data.files.length) {
+        dlBtn.style.display = "inline-flex";
+        dlBtn.href = `/api/online/runs/${encodeURIComponent(data.session_id)}/download`;
+      } else {
+        dlBtn.style.display = "none";
+      }
+
+      const timeline = document.getElementById("onlineTimeline");
+      const errBanner = s.error_message
+        ? `<div class="event-card error"><div class="event-meta"><strong>Stopped (${escapeHtml(s.status)})</strong></div><div style="font-size:12px;white-space:pre-wrap;">${escapeHtml(s.error_message)}</div></div>`
+        : "";
+      if ((!s.turns || !s.turns.length) && !errBanner) {
+        timeline.innerHTML = '<div class="hint">Running step-by-step AI handoff pipeline...</div>';
+      } else {
+        timeline.innerHTML = errBanner + s.turns.map((t) => {
+          const cls = t.event_type === "handoff" ? "handoff" : t.event_type === "error" ? "error" : t.event_type === "finish" ? "finish" : "";
+          const tools = (t.tool_calls || []).map((tc) => `<span class="tool-chip">${escapeHtml(tc.name)}</span>`).join("");
+          return `
+            <div class="event-card ${cls}">
+              <div class="event-meta">
+                <strong>Step ${t.step} · ${escapeHtml(t.provider)} (${escapeHtml(t.model)})</strong>
+                <span>${escapeHtml(t.event_type.toUpperCase())}</span>
+              </div>
+              ${t.note ? `<div style="font-size:12px;margin-bottom:4px;">${escapeHtml(t.note)}</div>` : ""}
+              ${t.assistant_text ? `<div style="font-size:13px;white-space:pre-wrap;">${escapeHtml(t.assistant_text)}</div>` : ""}
+              ${tools ? `<div style="margin-top:5px;">${tools}</div>` : ""}
+            </div>
+          `;
+        }).join("");
+        timeline.scrollTop = timeline.scrollHeight;
+      }
+
+      document.getElementById("onlineFinalView").textContent = s.final_result || s.error_message || "No completed output yet.";
+      document.getElementById("onlineHandoffView").textContent = data.handoff_markdown || "No handoff brief generated yet.";
+
+      const tree = document.getElementById("onlineFileTree");
+      if (!data.files || !data.files.length) {
+        tree.innerHTML = '<div class="hint" style="padding:8px;">No files yet.</div>';
+      } else {
+        tree.innerHTML = "";
+        for (const f of data.files) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "file-btn";
+          b.textContent = f;
+          b.onclick = async () => {
+            const res = await api(`/api/online/runs/${encodeURIComponent(data.session_id)}/file?path=${encodeURIComponent(f)}`);
+            document.getElementById("onlineFileContent").textContent = res.content;
+          };
+          tree.appendChild(b);
+        }
+      }
+    }
+
+    async function refreshRecentRuns() {
+      try {
+        const res = await api("/api/online/runs");
+        const sel = document.getElementById("recentRunsSelect");
+        const prev = sel.value || currentSessionId;
+        sel.innerHTML = '<option value="">Select a saved online build...</option>';
+        for (const r of (res.runs || [])) {
+          const opt = document.createElement("option");
+          opt.value = r.session_id;
+          const shortGoal = String(r.goal || "").replace(/\s+/g, " ").slice(0, 46);
+          opt.textContent = `[${r.status}] ${shortGoal} (${r.step_count} steps)`;
+          sel.appendChild(opt);
+        }
+        if (prev && [...sel.options].some((o) => o.value === prev)) {
+          sel.value = prev;
+        }
+      } catch {
+        // Ignore transient history fetch failures so active studio still works.
+      }
+    }
+
+    async function runStepLoop(sessionId) {
+      stepLoopActive = true;
+      stopRequested = false;
+      const notice = document.getElementById("onlineNotice");
+      document.getElementById("onlineStartBtn").disabled = true;
+      try {
+        while (!stopRequested && currentSessionId === sessionId) {
+          const enabled = connections.filter((c) => c.enabled);
+          const stepRes = await api(`/api/online/runs/${encodeURIComponent(sessionId)}/step`, {
+            method: "POST",
+            body: JSON.stringify({ connections: enabled }),
+          });
+          renderOnlinePayload(stepRes);
+          if (stepRes.done || !stepRes.running) {
+            break;
+          }
+        }
+      } catch (err) {
+        notice.textContent = err.message;
+      } finally {
+        stepLoopActive = false;
+        document.getElementById("onlineStartBtn").disabled = false;
+        await refreshRecentRuns();
+      }
+    }
+
+    document.getElementById("onlineStartBtn").onclick = async () => {
+      const goal = document.getElementById("onlineGoalInput").value.trim();
+      const notice = document.getElementById("onlineNotice");
+      if (!goal) { notice.textContent = "Please enter a project prompt."; return; }
+      const enabled = connections.filter((c) => c.enabled);
+      if (!enabled.length) { notice.textContent = "Add or enable at least one AI connection first."; return; }
+      notice.textContent = "";
+      document.getElementById("onlineFileContent").textContent = "Select a generated file to preview its contents.";
+      try {
+        const res = await api("/api/online/runs", {
+          method: "POST",
+          body: JSON.stringify({
+            goal,
+            strategy: document.getElementById("onlineStrategySelect").value,
+            max_total_steps: Number(document.getElementById("onlineStepsInput").value) || 25,
+            connections: enabled,
+          }),
+        });
+        currentSessionId = res.session_id;
+        renderOnlinePayload(res);
+        await runStepLoop(res.session_id);
+      } catch (err) {
+        notice.textContent = err.message;
+      }
+    };
+
+    document.getElementById("onlineStopBtn").onclick = async () => {
+      if (!currentSessionId) return;
+      stopRequested = true;
+      const res = await api(`/api/online/runs/${encodeURIComponent(currentSessionId)}/stop`, { method: "POST" });
+      renderOnlinePayload(res);
+      await refreshRecentRuns();
+    };
+
+    document.getElementById("loadRecentRunBtn").onclick = async () => {
+      const sid = document.getElementById("recentRunsSelect").value;
+      if (!sid || stepLoopActive) return;
+      const notice = document.getElementById("onlineNotice");
+      notice.textContent = "";
+      try {
+        const data = await api(`/api/online/runs/${encodeURIComponent(sid)}`);
+        currentSessionId = sid;
+        renderOnlinePayload(data);
+      } catch (err) {
+        notice.textContent = err.message;
+      }
+    };
+
+    // Studio tabs
+    document.querySelectorAll("[data-otab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-otab]").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll("#studio .tab-pane").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`otab-${btn.dataset.otab}`).classList.add("active");
+      });
+    });
+
+    async function initSite() {
+      loadConnections();
+      const info = await api("/api/site/info");
+      document.getElementById("bundleMeta").textContent =
+        `v${info.version} · ${info.package_name} · ${info.file_count} files (${info.size_kb} KB)`;
+      document.getElementById("storageBadge").textContent = `Store: ${info.storage_backend || "local"}`;
+      for (const pt of (info.provider_types || [])) {
+        providerDefaults[pt.name] = pt;
+      }
+      syncConnType();
+      renderAllConnections();
+      await refreshRecentRuns();
+    }
+
+    initSite();
+  </script>
+</body>
+</html>

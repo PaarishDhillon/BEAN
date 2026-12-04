@@ -1,0 +1,1253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bean — Multi-AI Relay & Project Builder</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #131823;
+      --panel-2: #19202e;
+      --border: #263145;
+      --text: #e6ecf5;
+      --muted: #8e9bb0;
+      --accent: #6aa9ff;
+      --accent-2: #8f7bff;
+      --ok: #3ad29f;
+      --warn: #f5b041;
+      --err: #ff6b78;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 18px;
+    }
+    .brand-badge {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #08101c;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.ok { background: var(--ok); }
+    .dot.warn { background: var(--warn); }
+    .dot.err { background: var(--err); }
+
+    main {
+      display: grid;
+      grid-template-columns: 390px 1fr;
+      gap: 18px;
+      padding: 18px 24px;
+      max-width: 1520px;
+      margin: 0 auto;
+    }
+    @media (max-width: 980px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+    textarea, input[type="text"], input[type="password"], input[type="number"], select {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+    textarea { min-height: 98px; resize: vertical; }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .field { margin-top: 10px; }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--text);
+    }
+    .checkbox-row input { width: auto; }
+    button {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #08101c;
+      border: none;
+    }
+    button.primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    button.small { padding: 4px 8px; font-size: 11px; }
+
+    .provider-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .provider-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .provider-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .provider-name {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 600;
+      font-size: 13px;
+      text-transform: capitalize;
+    }
+    .provider-controls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .provider-sub {
+      display: grid;
+      grid-template-columns: 1fr 72px;
+      gap: 6px;
+    }
+    .provider-sub input {
+      padding: 5px 8px;
+      font-size: 12px;
+      font-family: var(--mono);
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 780px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .stat-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .stat-val { font-size: 15px; font-weight: 700; margin-top: 3px; word-break: break-word; }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .tab {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 7px;
+    }
+    .tab.active {
+      background: var(--panel-2);
+      border-color: var(--border);
+      color: var(--text);
+    }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    .timeline {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 600px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .event-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 11px 13px;
+    }
+    .event-card.handoff {
+      border-color: var(--warn);
+      background: rgba(245, 176, 65, 0.07);
+    }
+    .event-card.error {
+      border-color: var(--err);
+      background: rgba(255, 107, 120, 0.07);
+    }
+    .event-card.finish {
+      border-color: var(--ok);
+      background: rgba(58, 210, 159, 0.07);
+    }
+    .event-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      gap: 8px;
+    }
+    .tool-chip {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 11px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 2px 7px;
+      margin: 3px 4px 0 0;
+    }
+    pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 0;
+    }
+    .files-split {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 12px;
+      min-height: 360px;
+    }
+    @media (max-width: 780px) {
+      .files-split { grid-template-columns: 1fr; }
+    }
+    .file-list {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px;
+      max-height: 500px;
+      overflow-y: auto;
+    }
+    .file-btn {
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      padding: 6px 8px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text);
+      border-radius: 6px;
+    }
+    .file-btn:hover, .file-btn.active { background: var(--panel-2); color: var(--accent); }
+
+    .runs-list {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .run-item {
+      text-align: left;
+      background: var(--bg);
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .run-item:hover { border-color: var(--accent); }
+    .run-title { font-size: 12px; font-weight: 600; color: var(--text); }
+    .run-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 560px;
+      padding: 20px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+    .chip { font-size: 11px; padding: 3px 8px; border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-badge">BEAN</span>
+      <span>Multi-AI Project Orchestrator</span>
+    </div>
+    <div class="header-right">
+      <div id="statusPills" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+      <button class="small" id="recheckAllBtn" title="Test all API keys now">↻</button>
+      <button id="openKeysBtn">API Keys & Connections</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>
+        <span>New Project Build</span>
+        <button class="small" id="savePipelineBtn">Save Pipeline</button>
+      </h2>
+
+      <div class="chips">
+        <button class="chip" id="demoMockBtn">Try Mock Handoff Demo (No Keys Needed)</button>
+      </div>
+
+      <label for="goalInput">Project Prompt</label>
+      <textarea id="goalInput" placeholder="Describe the app, script, or website you want the AIs to build together..."></textarea>
+
+      <div class="field">
+        <label for="workspaceInput">Target Project Folder (blank = auto-create in projects/)</label>
+        <input id="workspaceInput" type="text" placeholder="e.g. projects/expense_tracker" />
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="strategySelect">Collaboration Strategy</label>
+          <select id="strategySelect">
+            <option value="failover">Failover on Limit (Relay)</option>
+            <option value="round_robin">Round-Robin (Turn by Turn)</option>
+          </select>
+        </div>
+        <div>
+          <label for="maxStepsInput">Max Total Steps</label>
+          <input id="maxStepsInput" type="number" min="1" max="500" value="40" />
+        </div>
+      </div>
+
+      <label class="checkbox-row">
+        <input id="allowCommandsInput" type="checkbox" checked />
+        Allow AIs to run tests / commands in target workspace
+      </label>
+
+      <div class="field">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
+          <label style="margin:0;">AI Pipeline Order (1st AI starts -> hands off to next on limit)</label>
+          <button class="small" id="addAiInlineBtn">+ Add AI</button>
+        </div>
+        <div id="providerList" class="provider-list"></div>
+      </div>
+
+      <div class="actions">
+        <button class="primary" id="startBtn">Build Project</button>
+        <button id="stopBtn" style="display:none;border-color:var(--err);color:var(--err);">Stop Build</button>
+        <button id="resumeBtn" style="display:none;">Resume Handoff</button>
+      </div>
+      <div id="formNotice" class="hint"></div>
+
+      <div class="field" style="margin-top:18px;">
+        <label>Recent Project Runs</label>
+        <div id="runsList" class="runs-list"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label">Status</div>
+          <div class="stat-val" id="statStatus">Idle</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Active / Last AI</div>
+          <div class="stat-val" id="statActive">-</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Steps</div>
+          <div class="stat-val" id="statSteps">0 / 0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Handoffs</div>
+          <div class="stat-val" id="statHandoffs">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Files Built</div>
+          <div class="stat-val" id="statFiles">0</div>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="relay">Live Relay & Handoffs</button>
+        <button class="tab" data-tab="result">Final Result</button>
+        <button class="tab" data-tab="files">Workspace Files</button>
+        <button class="tab" data-tab="handoff">HANDOFF.md</button>
+      </div>
+
+      <div id="tab-relay" class="tab-pane active">
+        <div id="timeline" class="timeline">
+          <div class="hint">Start a build or select a recent run to watch the AI relay in real time.</div>
+        </div>
+      </div>
+
+      <div id="tab-result" class="tab-pane">
+        <pre id="finalResultView">No completed result yet.</pre>
+      </div>
+
+      <div id="tab-files" class="tab-pane">
+        <div class="files-split">
+          <div id="fileTree" class="file-list">
+            <div class="hint" style="padding:8px;">No files yet.</div>
+          </div>
+          <pre id="fileContentView">Select a workspace file to inspect its contents.</pre>
+        </div>
+      </div>
+
+      <div id="tab-handoff" class="tab-pane">
+        <pre id="handoffMdView">No handoff state generated yet.</pre>
+      </div>
+    </section>
+  </main>
+
+  <div id="keysModal" class="modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="keysModalTitle">
+      <h2>
+        <span id="keysModalTitle">AI Connections & API Keys</span>
+        <button class="small" id="closeKeysBtn">Close</button>
+      </h2>
+      <p class="hint" style="margin-bottom:12px;">
+        Add as many AI accounts or keys as you want. Keys are stored locally in <code>.env</code> and never exposed. Click outside this box or press Esc to close.
+      </p>
+
+      <div class="field">
+        <label>Configured Connections (<span id="connCountLabel">0</span>)</label>
+        <div id="connectionsModalList" class="provider-list"></div>
+      </div>
+
+      <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+
+      <h2 style="font-size:14px;margin-bottom:10px;">
+        <span id="connFormTitle">Add New AI Connection</span>
+        <button class="small" id="cancelEditConnBtn" style="display:none;">Cancel Edit</button>
+      </h2>
+
+      <div class="row">
+        <div>
+          <label for="connTypeSelect">Provider Format</label>
+          <select id="connTypeSelect">
+            <option value="gemini">Google Gemini</option>
+            <option value="claude">Anthropic Claude</option>
+            <option value="openai">OpenAI / ChatGPT</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="opencode">OpenCode Zen</option>
+            <option value="custom">Custom OpenAI-Compatible URL</option>
+            <option value="mock">Mock (Local Test)</option>
+          </select>
+        </div>
+        <div>
+          <label for="connLabelInput">Label (Your Name for This Key)</label>
+          <input id="connLabelInput" type="text" placeholder="e.g. Account 1 or Backup Key" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="connModelInput">Model ID</label>
+          <div style="display:flex;gap:6px;">
+            <input id="connModelInput" type="text" list="connModelsList" placeholder="Enter or fetch model ID" />
+            <button type="button" class="small" id="fetchModelsBtn" title="Fetch available models from provider">Fetch</button>
+          </div>
+          <datalist id="connModelsList"></datalist>
+        </div>
+        <div>
+          <label for="connSlotsInput">Turns per Slot (Round-Robin)</label>
+          <input id="connSlotsInput" type="number" min="1" max="30" value="5" />
+        </div>
+      </div>
+
+      <div class="field" id="connBaseUrlRow" style="display:none;">
+        <label for="connBaseUrlInput">Base URL</label>
+        <input id="connBaseUrlInput" type="text" placeholder="https://api.example.com/v1" />
+      </div>
+
+      <div class="field" id="connKeyRow">
+        <label for="connApiKeyInput">API Key <span id="connEditKeyHint" class="hint"></span></label>
+        <input id="connApiKeyInput" type="password" placeholder="Paste your API key" autocomplete="off" />
+      </div>
+
+      <div id="testResultMsg" class="hint" style="margin-top:10px;"></div>
+      <div class="actions">
+        <button type="button" id="testConnFormBtn">Test Connection</button>
+        <button type="button" class="primary" id="saveConnFormBtn">Add Connection</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let providersState = [];
+    let providerDefaults = {};
+    let editingConnId = null;
+    let checkingAll = false;
+    let currentWorkspace = "";
+    let pollTimer = null;
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { "Content-Type": "application/json" },
+        ...opts,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Request failed");
+      return data;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    async function loadSettings() {
+      const data = await api("/api/settings");
+      document.getElementById("strategySelect").value = data.strategy;
+      document.getElementById("maxStepsInput").value = data.max_total_steps;
+      document.getElementById("allowCommandsInput").checked = data.allow_commands;
+      providersState = data.providers || [];
+      providerDefaults = {};
+      for (const pt of (data.provider_types || [])) {
+        providerDefaults[pt.name] = pt;
+      }
+      renderProviders();
+      renderHeaderPills();
+      renderModalConnections();
+      syncConnTypeUI();
+    }
+
+    function getStatusMeta(p) {
+      if (checkingAll && p.has_key && p.name !== "mock") {
+        return { cls: "warn", text: "checking...", tip: "Testing connection..." };
+      }
+      if (p.name === "mock") {
+        return { cls: "ok", text: "mock", tip: "Local mock provider" };
+      }
+      if (!p.has_key) {
+        return { cls: "err", text: "no key", tip: "Missing API key" };
+      }
+      if (p.check_status === "passed") {
+        return { cls: "ok", text: "ready", tip: p.check_message || "Connection verified" };
+      }
+      if (p.check_status === "failed") {
+        return { cls: "err", text: "failed", tip: p.check_message || "Connection test failed" };
+      }
+      return { cls: "warn", text: "untested", tip: "Click ↻ or Test to verify" };
+    }
+
+    function renderHeaderPills() {
+      const container = document.getElementById("statusPills");
+      if (!providersState.length) {
+        container.innerHTML = '<span class="pill"><span class="dot warn"></span>No AI keys added</span>';
+        return;
+      }
+      container.innerHTML = "";
+      for (const p of providersState) {
+        const display = p.label || p.name;
+        const st = getStatusMeta(p);
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "pill";
+        pill.style.cursor = "pointer";
+        pill.title = st.tip;
+        pill.innerHTML = `<span class="dot ${st.cls}"></span>${escapeHtml(display)}: ${escapeHtml(st.text)}`;
+        pill.addEventListener("click", () => {
+          openKeysModal();
+          if (p.check_message) {
+            document.getElementById("testResultMsg").textContent = `${display}: ${p.check_message}`;
+          }
+        });
+        container.appendChild(pill);
+      }
+    }
+
+    async function testAllConnections() {
+      if (!providersState.length || checkingAll) return;
+      checkingAll = true;
+      renderHeaderPills();
+      try {
+        const res = await api("/api/providers/test-all", { method: "POST" });
+        providersState = res.providers || providersState;
+      } catch (err) {
+        // Keep existing state if request fails
+      } finally {
+        checkingAll = false;
+        renderProviders();
+        renderHeaderPills();
+        renderModalConnections();
+      }
+    }
+
+    function renderProviders() {
+      const list = document.getElementById("providerList");
+      if (!providersState.length) {
+        list.innerHTML = '<div class="hint" style="padding:10px;border:1px dashed var(--border);border-radius:8px;">No AI connections added yet. Click <strong>+ Add AI</strong> or <strong>API Keys & Connections</strong> to add as many keys as you want.</div>';
+        return;
+      }
+      list.innerHTML = providersState
+        .map((p, idx) => {
+          const display = p.label || p.name;
+          const typeTag = display.toLowerCase() === p.name.toLowerCase() ? "" : ` <span class="hint">(${escapeHtml(p.name)})</span>`;
+          const st = getStatusMeta(p);
+          return `
+            <div class="provider-item">
+              <div class="provider-top">
+                <div class="provider-name" style="text-transform:none;">
+                  <input type="checkbox" ${p.enabled ? "checked" : ""} onchange="toggleProvider(${idx}, this.checked)" style="width:auto;" />
+                  <span>${escapeHtml(display)}${typeTag}</span>
+                  <span class="dot ${st.cls}" title="${escapeHtml(st.tip)}"></span>
+                </div>
+                <div class="provider-controls">
+                  <button class="small" onclick="moveProvider(${idx}, -1)" ${idx === 0 ? "disabled" : ""}>↑</button>
+                  <button class="small" onclick="moveProvider(${idx}, 1)" ${idx === providersState.length - 1 ? "disabled" : ""}>↓</button>
+                  <button class="small" onclick="removeConnectionByIdx(${idx})" title="Remove">×</button>
+                </div>
+              </div>
+              <div class="provider-sub">
+                <input type="text" value="${escapeHtml(p.model)}" onchange="updateModel(${idx}, this.value)" title="Model ID" />
+                <input type="number" min="1" max="30" value="${p.max_turns_per_slot}" onchange="updateSlot(${idx}, this.value)" title="Turns per slot (Round-Robin)" />
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function renderModalConnections() {
+      const list = document.getElementById("connectionsModalList");
+      document.getElementById("connCountLabel").textContent = String(providersState.length);
+      if (!providersState.length) {
+        list.innerHTML = '<div class="hint">No connections added yet. Use the form below to add one.</div>';
+        return;
+      }
+      list.innerHTML = "";
+      providersState.forEach((p) => {
+        const item = document.createElement("div");
+        item.className = "provider-item";
+        const connId = p.id || p.name;
+        const display = p.label || p.name;
+        const keyInfo = p.name === "mock" ? "local mock" : (p.masked_key || "no key");
+        const st = getStatusMeta(p);
+        item.innerHTML = `
+          <div class="provider-top">
+            <div class="provider-name" style="text-transform:none;">
+              <span class="dot ${st.cls}" title="${escapeHtml(st.tip)}"></span>
+              <span>${escapeHtml(display)}</span>
+              <span class="hint">(${escapeHtml(p.name)} · ${escapeHtml(p.model)} · ${escapeHtml(keyInfo)} · ${escapeHtml(st.text)})</span>
+            </div>
+            <div class="provider-controls">
+              <button class="small" data-conn-test="${escapeHtml(connId)}">Test</button>
+              <button class="small" data-conn-edit="${escapeHtml(connId)}">Edit</button>
+              <button class="small" data-conn-del="${escapeHtml(connId)}" style="color:var(--err);">Remove</button>
+            </div>
+          </div>
+        `;
+        item.querySelector("[data-conn-test]").addEventListener("click", () => testSavedConnection(p));
+        item.querySelector("[data-conn-edit]").addEventListener("click", () => startEditConnection(p));
+        item.querySelector("[data-conn-del]").addEventListener("click", () => deleteConnection(connId));
+        list.appendChild(item);
+      });
+    }
+
+    function syncConnTypeUI(preserveModel = false) {
+      const type = document.getElementById("connTypeSelect").value;
+      const meta = providerDefaults[type] || {};
+      const modelInput = document.getElementById("connModelInput");
+      if (!preserveModel && !editingConnId) {
+        modelInput.value = meta.default_model || "";
+      }
+      document.getElementById("connBaseUrlRow").style.display = type === "custom" ? "block" : "none";
+      document.getElementById("connKeyRow").style.display = type === "mock" ? "none" : "block";
+    }
+
+    function resetConnectionForm() {
+      editingConnId = null;
+      document.getElementById("connFormTitle").textContent = "Add New AI Connection";
+      document.getElementById("saveConnFormBtn").textContent = "Add Connection";
+      document.getElementById("cancelEditConnBtn").style.display = "none";
+      document.getElementById("connTypeSelect").value = "gemini";
+      document.getElementById("connLabelInput").value = "";
+      document.getElementById("connBaseUrlInput").value = "";
+      document.getElementById("connApiKeyInput").value = "";
+      document.getElementById("connSlotsInput").value = "5";
+      document.getElementById("connEditKeyHint").textContent = "";
+      syncConnTypeUI(false);
+    }
+
+    function startEditConnection(p) {
+      editingConnId = p.id || p.name;
+      document.getElementById("connFormTitle").textContent = `Edit Connection: ${p.label || p.name}`;
+      document.getElementById("saveConnFormBtn").textContent = "Update Connection";
+      document.getElementById("cancelEditConnBtn").style.display = "inline-block";
+      document.getElementById("connTypeSelect").value = p.name;
+      document.getElementById("connLabelInput").value = p.label || p.name;
+      document.getElementById("connModelInput").value = p.model || "";
+      document.getElementById("connBaseUrlInput").value = p.base_url || "";
+      document.getElementById("connApiKeyInput").value = "";
+      document.getElementById("connSlotsInput").value = String(p.max_turns_per_slot || 5);
+      document.getElementById("connEditKeyHint").textContent = p.masked_key
+        ? `(saved: ${p.masked_key} — leave blank to keep)`
+        : "";
+      syncConnTypeUI(true);
+    }
+
+    async function testSavedConnection(p) {
+      const msgEl = document.getElementById("testResultMsg");
+      msgEl.textContent = `Testing ${p.label || p.name}...`;
+      const res = await api("/api/providers/test", {
+        method: "POST",
+        body: JSON.stringify({
+          id: p.id || p.name,
+          name: p.name,
+          model: p.model,
+          base_url: p.base_url || null,
+        }),
+      });
+      if (res.providers) {
+        providersState = res.providers;
+        renderProviders();
+        renderHeaderPills();
+        renderModalConnections();
+      }
+      msgEl.textContent = `${p.label || p.name}: ${res.ok ? "PASS" : "FAIL"} — ${res.message}`;
+    }
+
+    async function deleteConnection(connId) {
+      try {
+        await api(`/api/connections/${encodeURIComponent(connId)}`, { method: "DELETE" });
+        if (editingConnId === connId) resetConnectionForm();
+        document.getElementById("testResultMsg").textContent = "Connection removed.";
+        await loadSettings();
+      } catch (err) {
+        document.getElementById("testResultMsg").textContent = err.message;
+      }
+    }
+
+    window.removeConnectionByIdx = async (idx) => {
+      const p = providersState[idx];
+      if (!p) return;
+      if (p.id || p.api_key_env) {
+        await deleteConnection(p.id || p.name);
+      } else {
+        providersState.splice(idx, 1);
+        renderProviders();
+        renderHeaderPills();
+      }
+    };
+
+    window.toggleProvider = (idx, val) => { providersState[idx].enabled = val; };
+    window.updateModel = (idx, val) => {
+      providersState[idx].model = val.trim();
+      providersState[idx].check_status = "untested";
+      providersState[idx].check_message = "";
+      renderProviders();
+      renderHeaderPills();
+    };
+    window.updateSlot = (idx, val) => { providersState[idx].max_turns_per_slot = Number(val) || 4; };
+    window.moveProvider = (idx, dir) => {
+      const target = idx + dir;
+      if (target < 0 || target >= providersState.length) return;
+      [providersState[idx], providersState[target]] = [providersState[target], providersState[idx]];
+      renderProviders();
+    };
+
+    async function loadRuns() {
+      const data = await api("/api/runs");
+      const list = document.getElementById("runsList");
+      if (!data.runs.length) {
+        list.innerHTML = '<div class="hint">No builds yet.</div>';
+        return;
+      }
+      list.innerHTML = "";
+      for (const r of data.runs) {
+        const btn = document.createElement("button");
+        btn.className = "run-item";
+        btn.innerHTML = `
+          <div class="run-title">${escapeHtml(r.name)} — <span style="color:var(--accent)">${escapeHtml(r.status)}</span></div>
+          <div class="run-sub">${escapeHtml(r.goal.slice(0, 75))} (${r.step_count} steps, ${r.handoff_count} handoffs)</div>
+        `;
+        btn.addEventListener("click", () => selectWorkspace(r.workspace));
+        list.appendChild(btn);
+      }
+    }
+
+    async function selectWorkspace(ws) {
+      currentWorkspace = ws;
+      document.getElementById("workspaceInput").value = ws;
+      await refreshRunState();
+    }
+
+    async function refreshRunState() {
+      if (!currentWorkspace) return;
+      try {
+        const data = await api(`/api/runs/state?workspace=${encodeURIComponent(currentWorkspace)}`);
+        renderRunState(data);
+        if (data.running) {
+          if (!pollTimer) pollTimer = setInterval(refreshRunState, 900);
+        } else if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+          loadRuns();
+        }
+      } catch (err) {
+        document.getElementById("formNotice").textContent = err.message;
+      }
+    }
+
+    function renderRunState(data) {
+      const s = data.state;
+      document.getElementById("statStatus").textContent = data.running
+        ? (data.stopping ? "stopping..." : "running...")
+        : s.status;
+      document.getElementById("statActive").textContent = s.last_provider || (s.providers[s.active_provider_index]?.name || "-");
+      document.getElementById("statSteps").textContent = `${s.step_count} / ${s.max_total_steps}`;
+      document.getElementById("statHandoffs").textContent = String(s.handoffs.length);
+      document.getElementById("statFiles").textContent = String(data.files.length);
+
+      const stopBtn = document.getElementById("stopBtn");
+      stopBtn.style.display = data.running ? "inline-block" : "none";
+      stopBtn.disabled = Boolean(data.stopping);
+      stopBtn.textContent = data.stopping ? "Stopping..." : "Stop Build";
+
+      const resumeBtn = document.getElementById("resumeBtn");
+      resumeBtn.style.display = (!data.running && s.status !== "completed") ? "inline-block" : "none";
+
+      const timeline = document.getElementById("timeline");
+      const errorBanner = s.error_message
+        ? `<div class="event-card error"><div class="event-meta"><strong>Run Stopped (${escapeHtml(s.status)})</strong></div><div style="font-size:12px;white-space:pre-wrap;">${escapeHtml(s.error_message)}</div></div>`
+        : "";
+      if (!s.turns.length && !errorBanner) {
+        timeline.innerHTML = '<div class="hint">Waiting for first AI turn...</div>';
+      } else {
+        timeline.innerHTML = errorBanner + s.turns
+          .map((t) => {
+            const cls = t.event_type === "handoff" ? "handoff" : t.event_type === "error" ? "error" : t.event_type === "finish" ? "finish" : "";
+            const tools = (t.tool_calls || [])
+              .map((tc) => `<span class="tool-chip">${escapeHtml(tc.name)}(${escapeHtml(Object.keys(tc.arguments || {}).join(", "))})</span>`)
+              .join("");
+            const tok = t.usage?.total_tokens ? `${t.usage.total_tokens} tok` : "";
+            return `
+              <div class="event-card ${cls}">
+                <div class="event-meta">
+                  <strong>Step ${t.step} · ${escapeHtml(t.provider)} (${escapeHtml(t.model)})</strong>
+                  <span>${escapeHtml(t.event_type.toUpperCase())} ${tok ? "· " + tok : ""}</span>
+                </div>
+                ${t.note ? `<div style="font-size:12px;margin-bottom:5px;">${escapeHtml(t.note)}</div>` : ""}
+                ${t.assistant_text ? `<div style="font-size:13px;white-space:pre-wrap;">${escapeHtml(t.assistant_text)}</div>` : ""}
+                ${tools ? `<div style="margin-top:6px;">${tools}</div>` : ""}
+              </div>
+            `;
+          })
+          .join("");
+        timeline.scrollTop = timeline.scrollHeight;
+      }
+
+      document.getElementById("finalResultView").textContent =
+        s.final_result || s.error_message || "Run has not produced a final summary yet.";
+      document.getElementById("handoffMdView").textContent =
+        data.handoff_markdown || "No HANDOFF.md written yet.";
+
+      const tree = document.getElementById("fileTree");
+      if (!data.files.length) {
+        tree.innerHTML = '<div class="hint" style="padding:8px;">No workspace files yet.</div>';
+      } else {
+        tree.innerHTML = "";
+        for (const f of data.files) {
+          const btn = document.createElement("button");
+          btn.className = "file-btn";
+          btn.textContent = f;
+          btn.addEventListener("click", () => openFile(f));
+          tree.appendChild(btn);
+        }
+      }
+    }
+
+    async function openFile(filePath) {
+      const res = await api(`/api/workspace/file?workspace=${encodeURIComponent(currentWorkspace)}&path=${encodeURIComponent(filePath)}`);
+      document.getElementById("fileContentView").textContent = res.content;
+    }
+
+    document.getElementById("startBtn").addEventListener("click", async () => {
+      const goal = document.getElementById("goalInput").value.trim();
+      if (!goal) {
+        document.getElementById("formNotice").textContent = "Please enter a project prompt.";
+        return;
+      }
+      document.getElementById("formNotice").textContent = "";
+      try {
+        const res = await api("/api/runs", {
+          method: "POST",
+          body: JSON.stringify({
+            goal,
+            workspace: document.getElementById("workspaceInput").value.trim(),
+            strategy: document.getElementById("strategySelect").value,
+            max_total_steps: Number(document.getElementById("maxStepsInput").value) || 40,
+            allow_commands: document.getElementById("allowCommandsInput").checked,
+            providers: providersState.map((p) => ({
+              id: p.id || "",
+              label: p.label || "",
+              name: p.name,
+              model: p.model,
+              enabled: p.enabled,
+              max_turns_per_slot: p.max_turns_per_slot,
+              base_url: p.base_url || null,
+              api_key_env: p.api_key_env || null,
+            })),
+          }),
+        });
+        currentWorkspace = res.workspace;
+        document.getElementById("workspaceInput").value = res.workspace;
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(refreshRunState, 900);
+        setTimeout(refreshRunState, 250);
+      } catch (err) {
+        document.getElementById("formNotice").textContent = err.message;
+      }
+    });
+
+    document.getElementById("stopBtn").addEventListener("click", async () => {
+      if (!currentWorkspace) return;
+      try {
+        await api("/api/runs/stop", {
+          method: "POST",
+          body: JSON.stringify({ workspace: currentWorkspace }),
+        });
+        document.getElementById("formNotice").textContent = "Stop requested — finishing current step...";
+        setTimeout(refreshRunState, 250);
+      } catch (err) {
+        document.getElementById("formNotice").textContent = err.message;
+      }
+    });
+
+    document.getElementById("resumeBtn").addEventListener("click", async () => {
+      if (!currentWorkspace) return;
+      try {
+        await api("/api/runs/resume", {
+          method: "POST",
+          body: JSON.stringify({
+            workspace: currentWorkspace,
+            providers: providersState.filter((p) => p.enabled),
+            reset_exhausted: true,
+            extra_steps: 40,
+            max_total_steps: Number(document.getElementById("maxStepsInput").value) || null,
+          }),
+        });
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(refreshRunState, 900);
+        setTimeout(refreshRunState, 250);
+      } catch (err) {
+        document.getElementById("formNotice").textContent = err.message;
+      }
+    });
+
+    document.getElementById("savePipelineBtn").addEventListener("click", async () => {
+      try {
+        await api("/api/settings/providers", {
+          method: "POST",
+          body: JSON.stringify({
+            strategy: document.getElementById("strategySelect").value,
+            max_total_steps: Number(document.getElementById("maxStepsInput").value) || 40,
+            allow_commands: document.getElementById("allowCommandsInput").checked,
+            providers: providersState,
+          }),
+        });
+        document.getElementById("formNotice").textContent = "Pipeline settings saved.";
+      } catch (err) {
+        document.getElementById("formNotice").textContent = err.message;
+      }
+    });
+
+    document.getElementById("demoMockBtn").addEventListener("click", () => {
+      document.getElementById("goalInput").value = "Build a starter Python greeting app with a README and verify it.";
+      providersState = [
+        {
+          id: "demo_mock_1",
+          label: "Mock #1 (Limit Demo)",
+          name: "mock",
+          model: "mock-limit-demo",
+          enabled: true,
+          max_turns_per_slot: 3,
+          ready: true,
+          masked_key: "local-mock",
+        },
+        {
+          id: "demo_mock_2",
+          label: "Mock #2 (Continuation)",
+          name: "mock",
+          model: "mock-project-builder",
+          enabled: true,
+          max_turns_per_slot: 3,
+          ready: true,
+          masked_key: "local-mock",
+        },
+      ];
+      renderProviders();
+      renderHeaderPills();
+      document.getElementById("formNotice").textContent = "Configured 2 mock AIs: first hits a simulated 429 limit and hands off to the second!";
+    });
+
+    // Tabs
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-pane").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      });
+    });
+
+    // Connections modal (supports Close button, clicking outside modal, and Escape key)
+    const modal = document.getElementById("keysModal");
+    function openKeysModal() {
+      resetConnectionForm();
+      renderModalConnections();
+      document.getElementById("testResultMsg").textContent = "";
+      modal.classList.add("open");
+    }
+    function closeKeysModal() {
+      modal.classList.remove("open");
+    }
+    document.getElementById("recheckAllBtn").onclick = testAllConnections;
+    document.getElementById("openKeysBtn").onclick = openKeysModal;
+    document.getElementById("addAiInlineBtn").onclick = openKeysModal;
+    document.getElementById("closeKeysBtn").onclick = closeKeysModal;
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeKeysModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && modal.classList.contains("open")) {
+        closeKeysModal();
+      }
+    });
+
+    document.getElementById("connTypeSelect").addEventListener("change", () => syncConnTypeUI(false));
+    document.getElementById("cancelEditConnBtn").addEventListener("click", resetConnectionForm);
+
+    document.getElementById("fetchModelsBtn").addEventListener("click", async () => {
+      const name = document.getElementById("connTypeSelect").value;
+      const baseUrl = document.getElementById("connBaseUrlInput").value.trim();
+      const apiKey = document.getElementById("connApiKeyInput").value;
+      const msgEl = document.getElementById("testResultMsg");
+      msgEl.textContent = `Fetching available models for ${name}...`;
+      try {
+        const res = await api("/api/providers/models", {
+          method: "POST",
+          body: JSON.stringify({
+            id: editingConnId,
+            name,
+            base_url: baseUrl || null,
+            api_key: apiKey || null,
+          }),
+        });
+        const dl = document.getElementById("connModelsList");
+        dl.innerHTML = "";
+        if (!res.ok || !res.models.length) {
+          msgEl.textContent = res.message || `No models returned for ${name}.`;
+          return;
+        }
+        for (const m of res.models) {
+          const opt = document.createElement("option");
+          opt.value = m;
+          dl.appendChild(opt);
+        }
+        if (!document.getElementById("connModelInput").value.trim()) {
+          document.getElementById("connModelInput").value = res.models[0];
+        }
+        msgEl.textContent = `Loaded ${res.models.length} models — click the Model ID input to choose one.`;
+      } catch (err) {
+        msgEl.textContent = err.message;
+      }
+    });
+
+    document.getElementById("testConnFormBtn").addEventListener("click", async () => {
+      const name = document.getElementById("connTypeSelect").value;
+      const model = document.getElementById("connModelInput").value.trim();
+      const baseUrl = document.getElementById("connBaseUrlInput").value.trim();
+      const apiKey = document.getElementById("connApiKeyInput").value;
+      const msgEl = document.getElementById("testResultMsg");
+      msgEl.textContent = `Testing ${name}...`;
+      try {
+        const res = await api("/api/providers/test", {
+          method: "POST",
+          body: JSON.stringify({
+            id: editingConnId,
+            name,
+            model: model || null,
+            base_url: baseUrl || null,
+            api_key: apiKey || null,
+          }),
+        });
+        if (res.providers && !editingConnId && !apiKey.trim()) {
+          providersState = res.providers;
+          renderProviders();
+          renderHeaderPills();
+          renderModalConnections();
+        }
+        msgEl.textContent = `${name}: ${res.ok ? "PASS" : "FAIL"} — ${res.message}`;
+      } catch (err) {
+        msgEl.textContent = err.message;
+      }
+    });
+
+    document.getElementById("saveConnFormBtn").addEventListener("click", async () => {
+      const name = document.getElementById("connTypeSelect").value;
+      const label = document.getElementById("connLabelInput").value.trim();
+      const model = document.getElementById("connModelInput").value.trim();
+      const baseUrl = document.getElementById("connBaseUrlInput").value.trim();
+      const apiKey = document.getElementById("connApiKeyInput").value;
+      const slots = Number(document.getElementById("connSlotsInput").value) || 5;
+      const msgEl = document.getElementById("testResultMsg");
+
+      if (!editingConnId && name !== "mock" && !apiKey.trim()) {
+        msgEl.textContent = "Please enter an API key (or choose Mock for local testing).";
+        return;
+      }
+      if (name === "custom" && !baseUrl) {
+        msgEl.textContent = "Please enter a Base URL for custom endpoints.";
+        return;
+      }
+      msgEl.textContent = "Saving & testing connection...";
+      try {
+        const res = await api("/api/connections", {
+          method: "POST",
+          body: JSON.stringify({
+            id: editingConnId,
+            label,
+            name,
+            model,
+            base_url: baseUrl || null,
+            api_key: apiKey || null,
+            enabled: true,
+            max_turns_per_slot: slots,
+          }),
+        });
+        const verdict = res.check_ok ? "PASS" : "FAIL";
+        msgEl.textContent = `${editingConnId ? "Updated" : "Saved"} (${verdict}): ${res.check_message}`;
+        resetConnectionForm();
+        await loadSettings();
+      } catch (err) {
+        msgEl.textContent = err.message;
+      }
+    });
+
+    loadSettings().then(() => {
+      loadRuns();
+      testAllConnections();
+    });
+  </script>
+</body>
+</html>
