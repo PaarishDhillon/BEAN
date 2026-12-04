@@ -73,6 +73,12 @@
     }
     .nav-links a:hover { color: var(--text); }
     .nav-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    @media (max-width: 720px) {
+      .nav-inner { padding: 10px 0; gap: 8px; }
+      .nav-links { display: none; }
+      .nav-actions { gap: 6px; }
+      .nav-actions .btn, .nav-actions button { padding: 7px 11px; font-size: 12.5px; }
+    }
 
     button, .btn {
       display: inline-flex;
@@ -96,7 +102,7 @@
       border: none;
     }
     button.primary:disabled { opacity: 0.5; cursor: not-allowed; }
-    button.small { padding: 5px 9px; font-size: 12px; }
+    button.small { padding: 5px 9px; font-size: 12px; white-space: nowrap; }
 
     /* Hero */
     .hero {
@@ -554,6 +560,8 @@
         <div class="card">
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
             <button type="button" class="small" id="studioMockBtn">Load Mock Handoff Demo (No Login Needed)</button>
+            <button type="button" class="small" data-preset="Build a clean Python CLI task tracker with JSON storage and unit tests.">Sample: Python CLI</button>
+            <button type="button" class="small" data-preset="Build a responsive interactive calculator web app using HTML, CSS, and JavaScript.">Sample: Web App</button>
           </div>
 
           <label for="onlineGoalInput">Project Prompt</label>
@@ -586,9 +594,9 @@
               <input type="checkbox" id="useByokCheck" style="width:auto;" />
               <span>Override hosted models with my own browser API keys</span>
             </label>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
               <span class="hint" style="margin:0;">Stored only in browser <code>localStorage</code></span>
-              <div style="display:flex;gap:6px;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <button type="button" class="small" id="studioAddAiBtn">+ Add AI</button>
                 <button type="button" class="small" id="openOnlineKeysBtn">Manage Keys</button>
               </div>
@@ -1020,6 +1028,7 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
 
     function renderAuthAndQuota() {
       const signedIn = Boolean(currentUser && currentSession?.access_token);
+      const authReady = Boolean(siteInfoData?.auth_enabled && supabaseClient);
       const badge = document.getElementById("storageBadge")?.outerHTML || '<span id="storageBadge" class="tool-chip" style="margin-left:6px;">Store: checking...</span>';
       const navUser = document.getElementById("navUserBadge");
       const navIn = document.getElementById("navGoogleSignInBtn");
@@ -1039,6 +1048,14 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
         stOut.style.display = "inline-flex";
         statusLine.innerHTML = `Signed in as <strong>${escapeHtml(label)}</strong> · Token usage depends on actual model tokens consumed. ${badge}`;
         meterBlock.style.display = "block";
+      } else if (!authReady) {
+        navUser.style.display = "none";
+        navIn.style.display = "none";
+        navOut.style.display = "none";
+        stIn.style.display = "none";
+        stOut.style.display = "none";
+        statusLine.innerHTML = `<strong>Browser Mode Ready:</strong> Try the <strong>Mock Handoff Demo</strong> or expand <strong>Advanced: Use my own API keys</strong> below. <em>(Owner can enable Google Sign-In &amp; Hosted Free Models via Supabase Auth + Vercel env vars.)</em> ${badge}`;
+        meterBlock.style.display = "none";
       } else {
         navUser.style.display = "none";
         navIn.style.display = "inline-flex";
@@ -1290,10 +1307,12 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
         timeline.innerHTML = errBanner + s.turns.map((t) => {
           const cls = t.event_type === "handoff" ? "handoff" : t.event_type === "error" ? "error" : t.event_type === "finish" ? "finish" : "";
           const tools = (t.tool_calls || []).map((tc) => `<span class="tool-chip">${escapeHtml(tc.name)}</span>`).join("");
+          const tok = Number(t.usage?.total_tokens || 0);
+          const tokBadge = tok > 0 ? ` · ${tok.toLocaleString()} tok` : "";
           return `
             <div class="event-card ${cls}">
               <div class="event-meta">
-                <strong>Step ${t.step} · ${escapeHtml(t.provider)} (${escapeHtml(t.model)})</strong>
+                <strong>Step ${t.step} · ${escapeHtml(t.provider)} (${escapeHtml(t.model)})${escapeHtml(tokBadge)}</strong>
                 <span>${escapeHtml(t.event_type.toUpperCase())}</span>
               </div>
               ${t.note ? `<div style="font-size:12px;margin-bottom:4px;">${escapeHtml(t.note)}</div>` : ""}
@@ -1309,10 +1328,12 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
       document.getElementById("onlineHandoffView").textContent = data.handoff_markdown || "No handoff brief generated yet.";
 
       const tree = document.getElementById("onlineFileTree");
+      const fileContentEl = document.getElementById("onlineFileContent");
       if (!data.files || !data.files.length) {
         tree.innerHTML = '<div class="hint" style="padding:8px;">No files yet.</div>';
       } else {
         tree.innerHTML = "";
+        let firstBtn = null;
         for (const f of data.files) {
           const b = document.createElement("button");
           b.type = "button";
@@ -1320,9 +1341,13 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
           b.textContent = f;
           b.onclick = async () => {
             const res = await api(`/api/online/runs/${encodeURIComponent(data.session_id)}/file?path=${encodeURIComponent(f)}`);
-            document.getElementById("onlineFileContent").textContent = res.content;
+            fileContentEl.textContent = res.content;
           };
           tree.appendChild(b);
+          if (!firstBtn) firstBtn = b;
+        }
+        if (firstBtn && fileContentEl.textContent === "Select a generated file to preview its contents.") {
+          firstBtn.click();
         }
       }
     }
@@ -1445,10 +1470,20 @@ python -m bean run "Build a Python CLI app with tests" --workspace ./projects/my
         await runStepLoop(res.session_id, payload.mode);
       } catch (err) {
         showBox("onlineNotice", err.message, "err");
+        document.getElementById("oStatStatus").textContent = "error";
+        document.getElementById("onlineTimeline").innerHTML =
+          `<div class="event-card error"><div class="event-meta"><strong>Failed to start build</strong></div><div style="font-size:12px;white-space:pre-wrap;">${escapeHtml(err.message)}</div></div>`;
         startBtn.disabled = false;
         startBtn.textContent = "Build Online";
       }
     };
+
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("onlineGoalInput").value = btn.dataset.preset || "";
+        document.getElementById("onlineGoalInput").focus();
+      });
+    });
 
     document.getElementById("onlineDownloadProjectBtn").onclick = async () => {
       const sid = document.getElementById("onlineDownloadProjectBtn").dataset.sessionId || currentSessionId;

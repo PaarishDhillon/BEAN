@@ -267,13 +267,46 @@ class SupabaseSessionStore(SessionStore):
             raise RuntimeError(f"Supabase error ({resp.status_code}): {resp.text[:300]}")
         return resp
 
-    def create(self, record: SessionRecord) -> SessionRecord:
-        record.updated_at = utc_now_iso()
-        resp = self._request("POST", self.table, json_body=record.model_dump(mode="json"))
+    @staticmethod
+    def _is_missing_v2_column_err(exc: Exception) -> bool:
+        msg = str(exc)
+        return ("42703" in msg or "PGRST204" in msg) and any(
+            col in msg for col in ("run_mode", "user_id", "user_email")
+        )
+
+    @staticmethod
+    def _is_missing_usage_table_err(exc: Exception) -> bool:
+        msg = str(exc)
+        return "bean_user_usage" in msg and ("PGRST205" in msg or "42P01" in msg)
+
+    def _write_session_row(
+        self,
+        method: str,
+        params: dict[str, str] | None,
+        payload: dict[str, Any],
+        record: SessionRecord,
+    ) -> SessionRecord:
+        try:
+            resp = self._request(method, self.table, params=params, json_body=payload)
+        except RuntimeError as exc:
+            if not self._is_missing_v2_column_err(exc):
+                raise
+            if record.user_id or record.run_mode == "hosted":
+                raise RuntimeError(
+                    "Supabase schema needs update: run supabase/schema.sql in Supabase SQL Editor."
+                ) from exc
+            legacy_payload = dict(payload)
+            for col in ("user_id", "user_email", "run_mode"):
+                legacy_payload.pop(col, None)
+            resp = self._request(method, self.table, params=params, json_body=legacy_payload)
         rows = resp.json()
         if isinstance(rows, list) and rows:
             return SessionRecord.model_validate(rows[0])
         return record
+
+    def create(self, record: SessionRecord) -> SessionRecord:
+        record.updated_at = utc_now_iso()
+        return self._write_session_row("POST", None, record.model_dump(mode="json"), record)
 
     def get(self, session_id: str) -> SessionRecord | None:
         resp = self._request(
@@ -291,16 +324,12 @@ class SupabaseSessionStore(SessionStore):
         payload = record.model_dump(mode="json")
         payload.pop("session_id", None)
         payload.pop("created_at", None)
-        resp = self._request(
+        return self._write_session_row(
             "PATCH",
-            self.table,
-            params={"session_id": f"eq.{record.session_id}"},
-            json_body=payload,
+            {"session_id": f"eq.{record.session_id}"},
+            payload,
+            record,
         )
-        rows = resp.json()
-        if isinstance(rows, list) and rows:
-            return SessionRecord.model_validate(rows[0])
-        return record
 
     def list_recent(self, limit: int = 20, user_id: str | None = None) -> list[dict[str, Any]]:
         params: dict[str, str] = {
@@ -309,18 +338,42 @@ class SupabaseSessionStore(SessionStore):
             "order": "updated_at.desc",
             "limit": str(limit),
         }
-        resp = self._request("GET", self.table, params=params)
+        try:
+            resp = self._request("GET", self.table, params=params)
+        except RuntimeError as exc:
+            if not self._is_missing_v2_column_err(exc):
+                raise
+            if user_id:
+                raise RuntimeError(
+                    "Supabase schema needs update: run supabase/schema.sql in Supabase SQL Editor."
+                ) from exc
+            resp = self._request(
+                "GET",
+                self.table,
+                params={
+                    "select": "session_id,goal,status,step_count,handoff_count,created_at,updated_at",
+                    "order": "updated_at.desc",
+                    "limit": str(limit),
+                },
+            )
         rows = resp.json()
         if not isinstance(rows, list):
             return []
         return rows
 
     def _fetch_usage_row(self, user_id: str) -> TokenQuota | None:
-        resp = self._request(
-            "GET",
-            self.usage_table,
-            params={"user_id": f"eq.{user_id}", "select": "*"},
-        )
+        try:
+            resp = self._request(
+                "GET",
+                self.usage_table,
+                params={"user_id": f"eq.{user_id}", "select": "*"},
+            )
+        except RuntimeError as exc:
+            if self._is_missing_usage_table_err(exc):
+                raise RuntimeError(
+                    "Supabase table bean_user_usage is missing: run supabase/schema.sql in Supabase SQL Editor."
+                ) from exc
+            raise
         rows = resp.json()
         if not rows:
             return None

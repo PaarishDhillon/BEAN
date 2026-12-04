@@ -570,3 +570,82 @@ def test_supabase_user_usage_and_auth_verifier_roundtrip() -> None:
     assert q2.total_tokens_used == 450
     assert q2.daily_tokens_used == 600
     assert q2.usage_by_model["openrouter:openrouter/free"]["weighted_tokens"] == 450
+
+
+def test_supabase_legacy_schema_fallback_preserves_security(tmp_path: Path) -> None:
+    """Pre-migration DBs (without user_id/run_mode) still run mock/BYOK, while hosted runs require schema.sql."""
+    legacy_rows: dict[str, dict[str, Any]] = {}
+    legacy_cols = {
+        "session_id",
+        "goal",
+        "status",
+        "step_count",
+        "handoff_count",
+        "state",
+        "step_ctx",
+        "handoff_markdown",
+        "files",
+        "created_at",
+        "updated_at",
+    }
+
+    def _legacy_handler(request: httpx.Request) -> httpx.Response:
+        qs = parse_qs(urlparse(str(request.url)).query)
+        if request.method == "GET":
+            if "user_id" in qs or "run_mode" in qs.get("select", [""])[0]:
+                return httpx.Response(
+                    400,
+                    json={"code": "42703", "message": "column bean_online_sessions.run_mode does not exist"},
+                )
+            return httpx.Response(200, json=list(legacy_rows.values()))
+        if request.method in ("POST", "PATCH"):
+            body = json.loads(request.content.decode("utf-8"))
+            unknown = set(body.keys()) - legacy_cols
+            if unknown:
+                bad = sorted(unknown)[0]
+                return httpx.Response(
+                    400,
+                    json={
+                        "code": "PGRST204",
+                        "message": f"Could not find the '{bad}' column of 'bean_online_sessions' in the schema cache",
+                    },
+                )
+            sid = body.get("session_id") or qs["session_id"][0].removeprefix("eq.")
+            if request.method == "POST":
+                legacy_rows[sid] = dict(body)
+                return httpx.Response(201, json=[legacy_rows[sid]])
+            legacy_rows[sid].update(body)
+            return httpx.Response(200, json=[legacy_rows[sid]])
+        return httpx.Response(404, json={})
+
+    store = SupabaseSessionStore(
+        supabase_url="https://example.supabase.co",
+        api_key="sb_secret_legacy",
+        client=httpx.Client(transport=httpx.MockTransport(_legacy_handler)),
+    )
+    app = create_site_app(
+        root_dir=tmp_path,
+        store=store,
+        auth_verifier=_FakeVerifier({"alice-jwt": AuthUser(user_id="uid_a", email="a@gmail.com")}),
+        adapter_factory=_mock_factory,
+    )
+    client = TestClient(app)
+
+    assert client.get("/api/health", params={"check": "true"}).json()["storage_ok"] is True
+    assert client.get("/api/online/runs").status_code == 200
+
+    # Anonymous Mock demo works seamlessly even before running schema.sql migration
+    conns = [{"name": "mock", "model": "mock-project-builder", "enabled": True}]
+    start = client.post(
+        "/api/online/runs",
+        json={"goal": "Legacy DB mock build", "mode": "mock", "connections": conns},
+    )
+    assert start.status_code == 200
+    sid = start.json()["session_id"]
+    step = client.post(f"/api/online/runs/{sid}/step", json={"connections": conns})
+    assert step.status_code == 200
+
+    # Signed-in user listing MUST fail loudly asking for schema.sql instead of leaking rows
+    user_list = client.get("/api/online/runs", headers={"Authorization": "Bearer alice-jwt"})
+    assert user_list.status_code == 502
+    assert "schema.sql" in user_list.json()["detail"]

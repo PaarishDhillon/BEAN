@@ -622,7 +622,21 @@ def create_site_app(
                     in_tok = 150
                     out_tok = approx_out
                     tot_tok = in_tok + out_tok
-                weight = multipliers.get(turn_with_usage.model, 1.0)
+                matched_spec = next(
+                    (
+                        sp
+                        for sp in state.providers
+                        if (sp.label or sp.name) == turn_with_usage.provider
+                        and sp.model == turn_with_usage.model
+                    ),
+                    None,
+                )
+                spec_key = (
+                    f"{matched_spec.id}:{matched_spec.name}:{matched_spec.model}"
+                    if matched_spec
+                    else turn_with_usage.model
+                )
+                weight = multipliers.get(spec_key, multipliers.get(turn_with_usage.model, 1.0))
                 weighted = max(1, round(tot_tok * weight)) if tot_tok > 0 else 0
                 model_key = f"{turn_with_usage.provider}:{turn_with_usage.model}"
                 quota = _store_op(
