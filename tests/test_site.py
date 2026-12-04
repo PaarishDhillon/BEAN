@@ -688,3 +688,102 @@ def test_download_windows_executable_and_redirect(tmp_path: Path, monkeypatch) -
     redir = client.get("/download/bean.exe", follow_redirects=False)
     assert redir.status_code == 302
     assert "Bean-win-x64.exe" in redir.headers["location"]
+
+
+def test_signed_in_byok_records_tokens_without_hosted_keys(
+    tmp_path: Path, monkeypatch
+) -> None:
+    for var in (
+        "HOSTED_GEMINI_API_KEY",
+        "HOSTED_OPENROUTER_API_KEY",
+        "HOSTED_GROQ_API_KEY",
+        "HOSTED_OPENCODE_API_KEY",
+        "HOSTED_OPENAI_API_KEY",
+        "HOSTED_ANTHROPIC_API_KEY",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("HOSTED_DAILY_TOKEN_LIMIT", "100")
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_ANON_KEY", "public-anon-key-safe")
+
+    seen_keys: list[str | None] = []
+
+    def _byok_mock_factory(spec: ProviderSpec, config: ConfigManager):
+        seen_keys.append(config.get_api_key(spec))
+        return MockProviderAdapter(model=spec.model, name=spec.name)
+
+    app = create_site_app(
+        root_dir=tmp_path,
+        store=LocalFileSessionStore(tmp_path / "_sessions"),
+        auth_verifier=_FakeVerifier(
+            {"alice-jwt": AuthUser(user_id="uid_alice", email="alice@gmail.com")}
+        ),
+        adapter_factory=_byok_mock_factory,
+    )
+    client = TestClient(app)
+
+    info = client.get("/api/site/info").json()
+    assert info["auth_enabled"] is True
+    assert info["hosted_models"] == []
+
+    # Auto mode with empty connections rejects cleanly instead of prompting for hosted login
+    empty_auto = client.post(
+        "/api/online/runs",
+        json={"goal": "Empty auto", "mode": "auto", "connections": []},
+    )
+    assert empty_auto.status_code == 400
+
+    alice_hdr = {"Authorization": "Bearer alice-jwt"}
+    user_conns = [
+        {
+            "id": "g1",
+            "label": "My Free Gemini",
+            "name": "gemini",
+            "model": "mock-project-builder",
+            "api_key": "USER_OWN_GEMINI_KEY",
+            "enabled": True,
+        }
+    ]
+    start = client.post(
+        "/api/online/runs",
+        headers=alice_hdr,
+        json={"goal": "Build CLI using BYOK", "mode": "auto", "connections": user_conns},
+    )
+    assert start.status_code == 200
+    assert start.json()["run_mode"] == "byok"
+    assert start.json()["quota"] is not None
+    sid = start.json()["session_id"]
+
+    last_payload = None
+    for _ in range(8):
+        step = client.post(
+            f"/api/online/runs/{sid}/step",
+            headers=alice_hdr,
+            json={"connections": user_conns},
+        )
+        assert step.status_code == 200
+        last_payload = step.json()
+        if last_payload["done"]:
+            break
+
+    assert last_payload is not None
+    assert last_payload["state"]["status"] == "completed"
+    assert seen_keys and all(k == "USER_OWN_GEMINI_KEY" for k in seen_keys)
+
+    quota = last_payload["quota"]
+    expected_tokens = sum(
+        t["usage"]["total_tokens"]
+        for t in last_payload["state"]["turns"]
+        if t["event_type"] in ("turn", "finish")
+    )
+    assert quota["total_tokens_used"] == expected_tokens == 410
+    assert "My Free Gemini:mock-project-builder" in quota["usage_by_model"]
+
+    # Even though 460 > HOSTED_DAILY_TOKEN_LIMIT (100), another BYOK run is never blocked with 429
+    second = client.post(
+        "/api/online/runs",
+        headers=alice_hdr,
+        json={"goal": "Second BYOK build", "mode": "byok", "connections": user_conns},
+    )
+    assert second.status_code == 200
+

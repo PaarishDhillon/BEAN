@@ -515,7 +515,7 @@
     <div class="hero-strip">
       <div>
         <h1>One Prompt. Multiple AIs. Zero Lost Progress.</h1>
-        <p>Orchestrate Gemini, OpenRouter, Groq, OpenAI, and Claude sequentially with automatic HTTP 429 limit failover, live <code>HANDOFF.md</code> state, and downloadable projects or standalone Windows app.</p>
+        <p>Orchestrate your free Gemini, OpenRouter, Groq, OpenAI, and Claude keys sequentially with automatic HTTP 429 limit failover, live <code>HANDOFF.md</code> state, optional Google token tracking, and downloadable projects or standalone Windows app.</p>
       </div>
       <div class="hero-actions">
         <button type="button" id="heroDemoBtn">Run Mock Handoff Demo</button>
@@ -526,15 +526,15 @@
     <div class="auth-quota-bar" id="authQuotaBanner">
       <div style="flex:1;min-width:240px;">
         <div id="authStatusLine">
-          <strong>Browser Mode Ready:</strong> Run the Mock Handoff Demo or configure your AI pipeline.
+          <strong>Zero-Server-Key Mode:</strong> Your free AI keys stay strictly in browser <code>localStorage</code>.
           <span id="storageBadge" class="tool-chip" style="margin-left:6px;">Store: checking...</span>
         </div>
         <div id="quotaMeterBlock" style="display:none;margin-top:6px;">
           <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;">
-            <span id="quotaDailyText">Today's Usage: 0 / 100,000 tokens</span>
-            <span id="quotaTotalText" style="color:var(--muted);">Total Used: 0 tokens</span>
+            <span id="quotaDailyText">Today's Tokens: 0</span>
+            <span id="quotaTotalText" style="color:var(--muted);">Lifetime Tokens: 0</span>
           </div>
-          <div class="quota-track"><div id="quotaFillBar" class="quota-fill"></div></div>
+          <div class="quota-track" id="quotaTrackRow"><div id="quotaFillBar" class="quota-fill"></div></div>
           <div id="quotaByModelChips" style="margin-top:5px;"></div>
         </div>
       </div>
@@ -575,28 +575,26 @@
           </div>
         </div>
 
-        <div class="field" id="hostedModelsSection">
+        <div class="field" id="hostedModelsSection" style="display:none;margin-top:12px;">
           <label>Hosted Free AI Models</label>
-          <div id="hostedModelList" class="provider-list">
-            <div class="hint">Loading free backend models...</div>
-          </div>
+          <div id="hostedModelList" class="provider-list"></div>
         </div>
 
-        <details class="byok-drawer" id="byokDrawer">
-          <summary>Advanced: Use my own API keys (Hidden BYOK)</summary>
-          <label style="display:flex;align-items:center;gap:8px;color:var(--text);cursor:pointer;margin-bottom:8px;">
-            <input type="checkbox" id="useByokCheck" style="width:auto;" />
-            <span>Override with my browser API keys</span>
-          </label>
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-            <span class="hint" style="margin:0;">Stored in <code>localStorage</code></span>
+        <div class="field" id="byokPanel" style="margin-top:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px;">
+            <label style="margin:0;">Browser AI Pipeline</label>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button type="button" class="small" id="studioAddAiBtn">+ Add AI</button>
               <button type="button" class="small" id="openOnlineKeysBtn">Manage Keys</button>
             </div>
           </div>
+          <div class="hint" style="margin:0 0 8px;">Free keys stay strictly in browser <code>localStorage</code>.</div>
+          <label id="byokOverrideRow" style="display:none;align-items:center;gap:8px;color:var(--text);cursor:pointer;margin-bottom:8px;">
+            <input type="checkbox" id="useByokCheck" style="width:auto;" />
+            <span>Override hosted models with my browser keys</span>
+          </label>
           <div id="onlineProviderList" class="provider-list"></div>
-        </details>
+        </div>
       </aside>
 
       <!-- Main Stage: Composer + Telemetry + Tabbed Inspector -->
@@ -727,8 +725,8 @@ python scripts/build_exe.py</pre>
           <p>Captures the original prompt, generated file tree, recent command outputs, and previous AI notes so model #2 continues seamlessly.</p>
         </div>
         <div class="info-card">
-          <h3>3. Hosted Free Pool + Hidden BYOK</h3>
-          <p>Sign in with Google to use free hosted models with per-model token counting, or open the hidden BYOK drawer anytime to supply your own keys.</p>
+          <h3>3. Zero-Server-Key BYOK + Token Stats</h3>
+          <p>Paste your own free Gemini, OpenRouter, or Groq keys (kept strictly in browser <code>localStorage</code>) and optionally sign in with Google to save builds privately and track per-model token counts.</p>
         </div>
       </div>
     </section>
@@ -821,7 +819,7 @@ python scripts/build_exe.py</pre>
     let currentUser = null;
     let currentQuota = null;
     let currentSessionId = "";
-    let currentRunMode = "hosted";
+    let currentRunMode = "byok";
     let stepLoopActive = false;
     let stopRequested = false;
 
@@ -926,7 +924,7 @@ python scripts/build_exe.py</pre>
     function renderPipeline() {
       const list = document.getElementById("onlineProviderList");
       if (!connections.length) {
-        list.innerHTML = '<div class="hint" style="padding:8px;border:1px dashed var(--border);border-radius:8px;">No browser keys added. Click <strong>+ Add AI</strong>.</div>';
+        list.innerHTML = '<div class="hint" style="padding:8px;border:1px dashed var(--border);border-radius:8px;">No browser AI keys added yet. Click <strong>+ Add AI</strong> (free Gemini/OpenRouter/Groq) or <strong>Mock Handoff Demo</strong>.</div>';
         return;
       }
       list.innerHTML = connections.map((c, idx) => {
@@ -1051,11 +1049,17 @@ python scripts/build_exe.py</pre>
     }
 
     function renderHostedModels() {
+      const sec = document.getElementById("hostedModelsSection");
+      const overrideRow = document.getElementById("byokOverrideRow");
       const list = document.getElementById("hostedModelList");
       if (!hostedModels.length) {
-        list.innerHTML = '<div class="hint" style="padding:8px;border:1px dashed var(--border);border-radius:8px;">No hosted free models configured on this server yet. Click <strong>Mock Handoff Demo</strong> or open <strong>Advanced: Use my own API keys</strong>.</div>';
+        sec.style.display = "none";
+        overrideRow.style.display = "none";
+        list.innerHTML = "";
         return;
       }
+      sec.style.display = "block";
+      overrideRow.style.display = "flex";
       list.innerHTML = hostedModels.map((m) => `
         <div class="hosted-pill">
           <label>
@@ -1068,6 +1072,7 @@ python scripts/build_exe.py</pre>
     }
 
     function renderAuthAndQuota() {
+      const hasHosted = hostedModels.length > 0;
       const signedIn = Boolean(currentUser && currentSession?.access_token);
       const authReady = Boolean(siteInfoData?.auth_enabled && supabaseClient);
       const badge = document.getElementById("storageBadge")?.outerHTML || '<span id="storageBadge" class="tool-chip" style="margin-left:6px;">Store: checking...</span>';
@@ -1078,6 +1083,7 @@ python scripts/build_exe.py</pre>
       const stOut = document.getElementById("studioSignOutBtn");
       const statusLine = document.getElementById("authStatusLine");
       const meterBlock = document.getElementById("quotaMeterBlock");
+      const trackRow = document.getElementById("quotaTrackRow");
 
       if (signedIn) {
         const label = currentUser.email || currentUser.name || "Google User";
@@ -1087,7 +1093,9 @@ python scripts/build_exe.py</pre>
         navOut.style.display = "inline-flex";
         stIn.style.display = "none";
         stOut.style.display = "inline-flex";
-        statusLine.innerHTML = `Signed in as <strong>${escapeHtml(label)}</strong> · Token usage tracks exact model tokens consumed. ${badge}`;
+        statusLine.innerHTML = hasHosted
+          ? `Signed in as <strong>${escapeHtml(label)}</strong> · Token usage tracks exact model tokens consumed. ${badge}`
+          : `Signed in as <strong>${escapeHtml(label)}</strong> · Builds saved privately &amp; per-model token usage tracked (runs on your browser keys). ${badge}`;
         meterBlock.style.display = "block";
       } else if (!authReady) {
         navUser.style.display = "none";
@@ -1095,7 +1103,7 @@ python scripts/build_exe.py</pre>
         navOut.style.display = "none";
         stIn.style.display = "none";
         stOut.style.display = "none";
-        statusLine.innerHTML = `<strong>Browser Mode Ready:</strong> Run the <strong>Mock Handoff Demo</strong> or expand <strong>Advanced: Use my own API keys</strong>. <em>(Owner can enable Google Sign-In &amp; Hosted Free Models via Supabase Auth + Vercel env vars.)</em> ${badge}`;
+        statusLine.innerHTML = `<strong>Zero-Server-Key Mode:</strong> Your free AI keys stay strictly in browser <code>localStorage</code>. Click <strong>Run Mock Handoff Demo</strong> or <strong>+ Add AI</strong> to build. ${badge}`;
         meterBlock.style.display = "none";
       } else {
         navUser.style.display = "none";
@@ -1103,7 +1111,9 @@ python scripts/build_exe.py</pre>
         navOut.style.display = "none";
         stIn.style.display = "inline-flex";
         stOut.style.display = "none";
-        statusLine.innerHTML = `<strong>Sign in with Google</strong> to use free hosted AI models without managing any API keys. ${badge}`;
+        statusLine.innerHTML = hasHosted
+          ? `<strong>Sign in with Google</strong> to use free hosted AI models without managing any API keys. ${badge}`
+          : `<strong>Browser Keys Mode:</strong> Add free Gemini/OpenRouter/Groq keys below, or optionally <strong>Sign in with Google</strong> to save builds &amp; track per-model token counts. ${badge}`;
         meterBlock.style.display = "none";
       }
 
@@ -1113,15 +1123,25 @@ python scripts/build_exe.py</pre>
         const rem = Math.max(0, Number(currentQuota.daily_remaining ?? (limit - used)));
         const total = Number(currentQuota.total_tokens_used || 0);
         const pct = Math.min(100, Math.round((used / limit) * 100));
-        document.getElementById("quotaDailyText").textContent =
-          `Today's Usage: ${used.toLocaleString()} / ${limit.toLocaleString()} tokens (${rem.toLocaleString()} left)`;
-        document.getElementById("quotaTotalText").textContent =
-          `Lifetime: ${total.toLocaleString()} tokens`;
-        document.getElementById("quotaFillBar").style.width = `${pct}%`;
+        if (hasHosted) {
+          trackRow.style.display = "block";
+          document.getElementById("quotaDailyText").textContent =
+            `Today's Usage: ${used.toLocaleString()} / ${limit.toLocaleString()} tokens (${rem.toLocaleString()} left)`;
+          document.getElementById("quotaTotalText").textContent =
+            `Lifetime: ${total.toLocaleString()} tokens`;
+          document.getElementById("quotaFillBar").style.width = `${pct}%`;
+        } else {
+          trackRow.style.display = "none";
+          document.getElementById("quotaDailyText").textContent =
+            `Today's Tokens: ${used.toLocaleString()}`;
+          document.getElementById("quotaTotalText").textContent =
+            `Lifetime Tokens: ${total.toLocaleString()}`;
+        }
         const byModel = currentQuota.usage_by_model || {};
-        document.getElementById("quotaByModelChips").innerHTML = Object.entries(byModel)
+        const chipsHtml = Object.entries(byModel)
           .map(([mk, st]) => `<span class="tool-chip">${escapeHtml(mk)}: ${Number(st.total_tokens || 0).toLocaleString()} tok</span>`)
           .join("");
+        document.getElementById("quotaByModelChips").innerHTML = chipsHtml || '<span class="hint" style="margin:0;">Run a build while signed in to record per-model token counts.</span>';
       }
     }
 
@@ -1499,7 +1519,8 @@ python scripts/build_exe.py</pre>
         return;
       }
 
-      const useByok = document.getElementById("useByokCheck").checked;
+      const hasHosted = hostedModels.length > 0;
+      const useByok = !hasHosted || document.getElementById("useByokCheck").checked;
       let payload = {
         goal,
         strategy: document.getElementById("onlineStrategySelect").value,
@@ -1509,9 +1530,10 @@ python scripts/build_exe.py</pre>
       if (useByok) {
         const enabled = connections.filter((c) => c.enabled);
         if (!enabled.length) {
-          const msg = "BYOK override is checked, but no browser AI connections are enabled. Add an API key below or uncheck BYOK.";
+          const msg = hasHosted
+            ? "Browser key override is checked, but no browser AI connections are enabled. Add an API key below or uncheck override."
+            : "Add or enable at least one AI key in Browser AI Pipeline (or click Mock Handoff Demo).";
           showBox("onlineNotice", msg, "err");
-          document.getElementById("byokDrawer").open = true;
           openModal(msg, "info");
           return;
         }
@@ -1520,14 +1542,14 @@ python scripts/build_exe.py</pre>
       } else {
         if (!currentSession?.access_token) {
           const msg = siteInfoData?.auth_enabled
-            ? "Please click 'Sign in with Google' above to run free hosted AI models (or click Mock Handoff Demo / Advanced BYOK)."
-            : "Hosted free models require owner setup — click 'Mock Handoff Demo' or expand 'Advanced: Use my own API keys'.";
+            ? "Please click 'Sign in with Google' above to run free hosted AI models (or use Browser AI Pipeline / Mock Handoff Demo)."
+            : "Hosted free models require owner setup — click 'Mock Handoff Demo' or add your own keys in Browser AI Pipeline.";
           showBox("onlineNotice", msg, "err");
           return;
         }
         const selectedHosted = [...document.querySelectorAll(".hosted-chk:checked")].map((el) => el.value);
         if (!selectedHosted.length) {
-          showBox("onlineNotice", "Select at least one hosted free AI model (or expand Advanced BYOK).", "err");
+          showBox("onlineNotice", "Select at least one hosted free AI model (or use Browser AI Pipeline).", "err");
           return;
         }
         payload.mode = "hosted";

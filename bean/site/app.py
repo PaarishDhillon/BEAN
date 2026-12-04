@@ -513,8 +513,13 @@ def create_site_app(
                     if all(c.name.strip().lower() == "mock" for c in enabled_conns)
                     else "byok"
                 )
-            else:
+            elif load_hosted_catalog()[0]:
                 req_mode = "hosted"
+            else:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Enable at least one AI connection in Browser AI Pipeline (or run Mock Handoff Demo).",
+                )
 
         user: AuthUser | None = _optional_user(authorization)
         quota: TokenQuota | None = None
@@ -537,7 +542,7 @@ def create_site_app(
                     detail=(
                         f"Daily free token limit reached ({quota.daily_tokens_used:,} / "
                         f"{quota.daily_limit:,} tokens). Try again tomorrow (UTC) or use "
-                        "'Use my own API keys (Advanced)'."
+                        "Browser AI Pipeline keys."
                     ),
                 )
             specs, _, _ = build_hosted_specs_and_env(req.hosted_model_ids or None)
@@ -546,13 +551,20 @@ def create_site_app(
                     status_code=400,
                     detail=(
                         "No free hosted models are configured on this server yet. "
-                        "Ask the owner to add HOSTED_* keys on Vercel or use 'Use my own API keys (Advanced)'."
+                        "Use Browser AI Pipeline with your own free key (or Mock Handoff Demo)."
                     ),
                 )
         else:
             specs, _ = _build_specs_and_env(req.connections)
             if not specs:
                 raise HTTPException(status_code=400, detail="Enable at least one AI connection.")
+            if user is not None:
+                daily_limit = get_hosted_daily_token_limit()
+                quota = _store_op(
+                    lambda: session_store.get_user_usage(
+                        user.user_id, email=user.email, default_limit=daily_limit
+                    )
+                )
 
         session_id = uuid.uuid4().hex[:12]
         state = RunState(
@@ -663,7 +675,7 @@ def create_site_app(
                 handoff_md = record.handoff_markdown
 
         step_tokens: dict[str, Any] | None = None
-        if record.run_mode == "hosted" and user is not None:
+        if user is not None:
             new_turns = state.turns[prev_turns:]
             turn_with_usage = next((t for t in new_turns if t.event_type in ("turn", "finish")), None)
             if turn_with_usage is not None:
